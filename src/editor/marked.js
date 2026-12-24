@@ -361,8 +361,13 @@ function applyThemeFields(theme, rest) {
 
 function applyMarked(raw) {
     const parsed = parseMarked(raw);
-    const next = { version: 1, lang: lang, kind: parsed.kind, theme: doc.theme, sidebar: [], main: [] };
+    const next = { version: 1, lang: lang, kind: parsed.kind, theme: Object.assign({}, doc.theme), sidebar: [], main: [] };
     const seen = {};
+    /* The text format leaves the picture file out. Put the picture that is on
+       the page back in the same frame. */
+    const pictures = doc.sidebar.concat(doc.main).filter(function (item) { return item.type === "photo"; });
+    const kept = [];
+    let photoCount = 0;
     let useful = false;
     let sign = "";
     function marker(flag, key) {
@@ -515,6 +520,13 @@ function applyMarked(raw) {
             useful = true;
         } else if (head === "PHOTO") {
             const item = placePhoto(next, rest);
+            const before = pictures[photoCount] && pictures[photoCount].fields;
+            photoCount += 1;
+            if (item.fields.src && before && before.src && !item.fields.pending && (before.url || "") === item.fields.url) {
+                item.fields.src = before.src;
+                item.fields.original = before.original || "";
+                kept.push(item);
+            }
             if (item.fields.pending) {
                 photoLoads.push([item, item.fields.pending]);
                 delete item.fields.pending;
@@ -538,6 +550,6 @@ function applyMarked(raw) {
     save();
     photoLoads.forEach(function (pair) { importPhotoAddress(pair[0], pair[1]); });
     doc.sidebar.concat(doc.main).forEach(function (item) {
-        if (item.type === "photo" && /^https:\/\//i.test(item.fields.url || "")) importPhotoAddress(item, item.fields.url);
+        if (item.type === "photo" && kept.indexOf(item) < 0 && /^https:\/\//i.test(item.fields.url || "")) importPhotoAddress(item, item.fields.url);
     });
 }

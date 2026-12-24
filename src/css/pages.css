@@ -60,8 +60,6 @@ body[data-phase="studio"] .studio {
 
 body[data-phase="studio"] .site-foot { display: none; }
 
-body.pdf-exporting .site-foot { display: none; }
-
 .guide-links { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-top: 18px; }
 
 .guide-links a, .guide-links a:visited { color: #0f172a; font-weight: 600; text-decoration: none; }

@@ -176,20 +176,34 @@ function bindSetup() {
 
 function bindStudio() {
     document.getElementById("preview").addEventListener("scroll", positionFloatbar, { passive: true });
+    let touching = false;
     document.addEventListener("pointerdown", function (event) {
+        touching = event.pointerType === "touch";
+        if (!touching) settleFocus(event);
+    }, true);
+    document.addEventListener("click", function (event) {
+        if (touching) settleFocus(event);
+    }, true);
+    function settleFocus(event) {
         if (document.body.dataset.phase !== "studio") return;
         const target = event.target;
         if (!target || !target.closest) return;
-        if (target.closest(".editable, #floatbar, .library-card, .topbar, .drawer, .crop-dialog, button, input, textarea, select, a, .drag-handle, .line-x")) return;
+        if (target.closest(".editable, #floatbar, .library-card, .topbar, .drawer, .crop-dialog, .save-manager, .feedback-dialog, .toast, button, input, textarea, select, a, .drag-handle, .line-x")) return;
         if (target.closest(".block")) {
             blurField();
             return;
         }
         clearFocus();
-    }, true);
+    }
+    document.addEventListener("focusin", syncTyping);
     document.addEventListener("focusout", function (event) {
         if (event.target && event.target.isContentEditable) snapArmed = false;
+        window.setTimeout(syncTyping, 60);
     });
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", syncKeyboard);
+        window.visualViewport.addEventListener("scroll", syncKeyboard);
+    }
     document.addEventListener("keydown", function (event) {
         if (event.key !== "Escape") return;
         if (closePhotoCrop()) {
@@ -202,8 +216,8 @@ function bindStudio() {
             event.stopPropagation();
             return;
         }
-        const menu = document.querySelector(".more-menu");
-        if (menu && menu.open) {
+        const menu = document.querySelector(".more-menu[open], .ai-menu[open]");
+        if (menu) {
             menu.open = false;
             event.preventDefault();
             return;
@@ -220,7 +234,7 @@ function bindStudio() {
             return;
         }
         if (narrowStudio() && document.body.dataset.pane === "settings") {
-            setStudioPane("page");
+            setStudioPane(homePane());
             event.preventDefault();
             return;
         }
@@ -286,6 +300,7 @@ function bindStudio() {
         applyRouteState(history.state);
     });
     window.addEventListener("resize", function () {
+        syncLayout();
         const drawer = document.getElementById("drawer");
         if (drawer && "inert" in drawer) {
             if (narrowStudio()) drawer.inert = document.body.dataset.pane !== "settings";
@@ -308,7 +323,8 @@ function boot() {
     mountTools();
     let fresh = true;
     let opened = false;
-    if (requestedTemplate()) {
+    const stashed = requestedTemplate() ? stashStoredDocument() : "";
+    if (requestedTemplate() && stashed !== "fail") {
         try { opened = openRequestedTemplate(); } catch (error) { opened = false; }
     }
     if (!opened) {
@@ -325,6 +341,7 @@ function boot() {
         if (!doc || doc.version !== 1 || !Array.isArray(doc.sidebar) || !Array.isArray(doc.main)) doc = emptyCv();
         normalize(doc);
         if (doc.lang === "en" || doc.lang === "nl") lang = doc.lang;
+        if (!fresh) restoreSaveLink();
         if (requested) {
             lang = requested;
             doc.lang = requested;
@@ -342,7 +359,8 @@ function boot() {
         try { storedName = localStorage.getItem(STORAGE_NAME) || ""; } catch (error) { storedName = ""; }
         const person = plainName().replace(/\s+/g, " ").trim();
         const follow = !person || person === t("ph.name") ? "" : person;
-        filenameCustom = !!(storedName && storedName !== follow);
+        const squeeze = function (value) { return value.replace(/\s+/g, ""); };
+        filenameCustom = !!(storedName && squeeze(storedName) !== squeeze(follow));
         name.value = filenameCustom ? storedName : follow;
     }
     applyLanguage();
@@ -352,7 +370,16 @@ function boot() {
     render();
     bindSetup();
     bindStudio();
-    setStudioPane("page");
+    syncLayout();
+    setStudioPane(homePane());
+    if (opened) {
+        past = [];
+        syncHistoryButtons();
+        save();
+        try { localStorage.setItem(STORAGE_TEMPLATE, localStorage.getItem(STORAGE_DOC) || ""); } catch (error) { /* ignore */ }
+    }
+    if (stashed === "kept") showToast(t("ui.savesStashed"), "ok");
+    if (stashed === "fail") showToast(t("ui.savesStashFail"), "error");
 }
 
 boot();

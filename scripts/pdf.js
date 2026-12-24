@@ -90,6 +90,7 @@ function editorContext() {
         doc: null,
         lang: "en",
         selectedId: null,
+        currentSaveId: "",
         STORAGE_NAME: "name",
         STORAGE_DOC: "doc",
         STORAGE_LANG: "lang",

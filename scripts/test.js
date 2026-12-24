@@ -51,7 +51,7 @@ pages.forEach(function (page) {
     styleQueries.push(style[1]);
     if (html.indexOf("data-feedback") === -1) fail(page[0] + " has no feedback control");
     if (html.indexOf('class="lang-switch"') === -1) fail(page[0] + " has no language switch");
-    if (html.indexOf('src="/feedback/open.js?v=2"') === -1) fail(page[0] + " does not load the feedback opener");
+    if (html.indexOf('src="/feedback/open.js?v=3"') === -1) fail(page[0] + " does not load the feedback opener");
     if (html.indexOf("form.js") !== -1) fail(page[0] + " loads the feedback form up front");
     if (html.indexOf("/feedback/desk") !== -1) fail(page[0] + " links the inbox");
     if (page[0] === "404.html") {
@@ -211,7 +211,7 @@ if (marked.blankEntry({ title: "Prime Minister", date: "", org: "", items: [] })
 if (editor.indexOf("data-feedback") === -1) fail("the editor has no feedback control");
 
 const opener = fs.readFileSync(path.join(root, "feedback", "open.js"), "utf8");
-if (opener.indexOf('"/feedback/form.js?v=2"') === -1) fail("the feedback form is not loaded on click");
+if (opener.indexOf('"/feedback/form.js?v=3"') === -1) fail("the feedback form is not loaded on click");
 const form = fs.readFileSync(path.join(root, "feedback", "form.js"), "utf8");
 if (form.indexOf("https://github.com/Vabian124/LibreCV/issues/new?") === -1) fail("the GitHub issue link is missing");
 if (home.indexOf("site.distinct") === -1 || home.indexOf("SimpleCV Python library") === -1) fail("the homepage does not say this is the CV editor");

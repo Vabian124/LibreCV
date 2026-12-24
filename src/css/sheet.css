@@ -43,6 +43,16 @@
 
 .sidebar .contact-label { margin-bottom: 1px; }
 
+/* The copy of the page that is measured and printed. */
+.sheet-host {
+    position: absolute;
+    left: -12000px;
+    top: 0;
+    width: 210mm;
+}
+
+.sheet-export { box-shadow: none; }
+
 .main {
     flex: 1;
     min-width: 0;

@@ -75,9 +75,9 @@ function editable(className, html, write, placeholder) {
     node.classList.toggle("is-blank", fieldIsBlank(node));
     node.addEventListener("focus", function () {
         activeField = node;
-        rememberSnapshot();
     });
     node.addEventListener("input", function () {
+        rememberSnapshot();
         node.classList.toggle("is-blank", fieldIsBlank(node));
         write(serialize(node));
     });
@@ -247,7 +247,7 @@ function lineList(item, key, asList) {
         remove.addEventListener("click", function () {
             snapshot();
             item.fields[key].splice(index, 1);
-            if (!item.fields[key].length) item.fields[key].push(escapeHtml(t("ph.text")));
+            if (!item.fields[key].length) item.fields[key].push("");
             render();
             save();
         });
@@ -305,8 +305,17 @@ function renderBlock(item) {
     bindDrag(handle, node);
     node.appendChild(handle);
     node.addEventListener("pointerdown", function (event) {
-        if (event.target.closest(".drag-handle") || event.target.closest(".line-x")) return;
+        if (event.pointerType === "touch" || event.target.closest(".drag-handle, .line-x")) return;
         select(item.id);
+    });
+    /* A finger that scrolls also starts with pointerdown, so touch waits for the tap. */
+    node.addEventListener("click", function (event) {
+        if (event.target.closest(".drag-handle, .line-x")) return;
+        if (compactStudio() && document.body.dataset.pane === "page") {
+            editFromPreview(item.id);
+            return;
+        }
+        if (selectedId !== item.id) select(item.id);
     });
 
     const fields = item.fields;
@@ -341,6 +350,7 @@ function renderBlock(item) {
         frame.addEventListener("click", function (event) {
             event.preventDefault();
             event.stopPropagation();
+            if (selectedId !== item.id) select(item.id);
             if (fields.src || fields.original) openPhotoCrop(item.id);
             else pickPhoto(item.id);
         });

@@ -4,6 +4,8 @@
 const STORAGE_DOC = "cv-tool-document";
 const STORAGE_LANG = "cv-tool-lang";
 const STORAGE_NAME = "cv-tool-filename";
+const STORAGE_LINK = "cv-tool-save-link";
+const STORAGE_TEMPLATE = "cv-tool-template";
 const ALL_BLOCKS = [
     "name", "photo", "role", "contact", "heading", "skill", "competence", "project",
     "intro", "timeline", "paragraph", "list", "letterhead", "closing", "signature", "spacer"
@@ -36,8 +38,10 @@ let filenameCustom = false;
 let setupReturn = false;
 let saveOk = true;
 let saveTimer = 0;
+let guideTimer = 0;
 let toastTimer = 0;
 let photoReturnFocus = null;
+let photoDraft = null;
 let documentLive = false;
 let currentSaveId = "";
 let saveSwap = false;
@@ -86,10 +90,16 @@ const I18N_NL = {
         blocks: "Blokken",
         dragHint: "Klik om toe te voegen. Sleep een blok naar de zijbalk of de pagina; Escape zet het terug.",
         dragHintTouch: "Tik een blok om het toe te voegen. Sleep het handvat rechts om het op de pagina te zetten.",
+        dragHintTap: "Tik een blok om het onder het gekozen blok te zetten, of aan het eind.",
         placeBlock: "Sleep naar de pagina",
         addTo: "Toevoegen aan",
         sidebar: "Zijbalk",
         main: "Pagina",
+        edit: "Bewerken",
+        preview: "Voorbeeld",
+        moveUp: "Omhoog",
+        moveDown: "Omlaag",
+        switchColumn: "Wissel tussen zijbalk en pagina",
         format: "Opmaak",
         bold: "Vet",
         italic: "Cursief",
@@ -150,6 +160,9 @@ const I18N_NL = {
         savesOpen: "Het opgeslagen document is geopend.",
         savesStored: "Opgeslagen in deze browser.",
         savesCopied: "Een kopie is opgeslagen. Verdere wijzigingen gaan naar de kopie.",
+        savesFull: "Er is plaats voor {n} documenten. Verwijder er eerst een.",
+        savesStashed: "Je vorige document staat bij je opgeslagen documenten.",
+        savesStashFail: "Het voorbeeld is niet geopend. Er is geen ruimte om je eigen document ernaast te bewaren.",
         savesKindCv: "CV",
         savesKindLetter: "Brief",
         saveFail: "Opslaan lukte niet. Dit apparaat zit vol, of de browser bewaart deze pagina niet. Download de PDF, dat bestand blijft wel.",
@@ -161,7 +174,7 @@ const I18N_NL = {
         nameWarn: "De naam op de pagina is nog leeg.",
         letterPages: "De brief is {n} pagina's.",
         contrastWarn: "Tekst en achtergrond lijken te veel op elkaar.",
-        emptyColumn: "Klik een blok links om het hier te zetten.",
+        emptyColumn: "Deze kolom is leeg. Voeg iets toe uit Blokken.",
         moveBlock: "Sleep naar de zijbalk of de pagina",
         removeLine: "Verwijder regel",
         found: "Gevonden: {list}."
@@ -339,8 +352,7 @@ const I18N_NL = {
         copyAdvanced: "Geavanceerd",
         copyAdvancedHint: "Uitleg, plus kleuren, koppen en de stijl van de pagina.",
         paste: "Tekst plakken",
-        pasteHint: "Alleen in Chrome. Plak een lap tekst. De browser maakt er blokken van, op deze computer.",
-        chromeOnly: "Chrome",
+        pasteHint: "Plak een lap tekst. Die wordt op dit apparaat in blokken ingedeeld.",
         chromeWarn: "Dit heeft Chrome nodig. Firefox en andere browsers hebben dit model niet. Weet je zeker dat je Chrome gebruikt, dan kun je doorgaan.",
         chromeProceed: "Ik gebruik Chrome",
         pastePlaceholder: "Plak hier je cv of je brief…",
@@ -473,10 +485,16 @@ const I18N_EN = {
         blocks: "Blocks",
         dragHint: "Click to add one. Drag a block to the sidebar or the page; Escape puts it back.",
         dragHintTouch: "Tap a block to add it. Drag the handle on the right to place it on the page.",
+        dragHintTap: "Tap a block to add it below the selected one, or at the end.",
         placeBlock: "Drag onto the page",
         addTo: "Add to",
         sidebar: "Sidebar",
         main: "Page",
+        edit: "Edit",
+        preview: "Preview",
+        moveUp: "Move up",
+        moveDown: "Move down",
+        switchColumn: "Move between sidebar and page",
         format: "Format",
         bold: "Bold",
         italic: "Italic",
@@ -537,6 +555,9 @@ const I18N_EN = {
         savesOpen: "The saved document is open.",
         savesStored: "Saved in this browser.",
         savesCopied: "A copy is saved. Further edits go to the copy.",
+        savesFull: "There is room for {n} documents. Delete one first.",
+        savesStashed: "Your previous document is in Saves.",
+        savesStashFail: "The example did not open. There is no room to keep your own document next to it.",
         savesKindCv: "CV",
         savesKindLetter: "Letter",
         saveFail: "Saving failed. This device is full, or the browser is not keeping this page. Download the PDF. That file stays.",
@@ -548,7 +569,7 @@ const I18N_EN = {
         nameWarn: "The name on the page is still empty.",
         letterPages: "The letter is {n} pages.",
         contrastWarn: "The text and the background are too close.",
-        emptyColumn: "Click a block on the left to put it here.",
+        emptyColumn: "This column is empty. Add something from Blocks.",
         moveBlock: "Drag to the sidebar or the page",
         removeLine: "Remove line",
         found: "Found: {list}."
@@ -726,8 +747,7 @@ const I18N_EN = {
         copyAdvanced: "Advanced",
         copyAdvancedHint: "The guide, plus colours, headings and the page style.",
         paste: "Paste text",
-        pasteHint: "Chrome only. Paste a block of text. The browser turns it into blocks, on this computer.",
-        chromeOnly: "Chrome",
+        pasteHint: "Paste a block of text. It is sorted into blocks on this device.",
         chromeWarn: "This needs Chrome. Firefox and other browsers do not have this on-device model. If you are sure you are using Chrome, you can continue.",
         chromeProceed: "I'm using Chrome",
         pastePlaceholder: "Paste your CV or letter here…",
@@ -1203,9 +1223,18 @@ function normalize(data) {
     if (data.theme.font !== "merriweather" && data.theme.font !== "lora") data.theme.font = "roboto";
     data.lang = data.lang === "en" ? "en" : "nl";
     let max = 1;
-    data.sidebar.concat(data.main).forEach(function (item) {
+    const used = {};
+    const items = data.sidebar.concat(data.main);
+    items.forEach(function (item) {
         const n = Number(String(item.id || "").replace(/\D/g, ""));
         if (n > max) max = n;
+    });
+    items.forEach(function (item) {
+        if (!item.id || used[item.id]) {
+            max += 1;
+            item.id = "b" + max;
+        }
+        used[item.id] = true;
         item.fields = item.fields || {};
         item.color = item.color || "";
         item.background = item.background || "";
@@ -1214,11 +1243,22 @@ function normalize(data) {
     seq = max;
 }
 
-function snapshot() {
-    past.push(JSON.stringify(doc));
+/* An entry remembers which saved copy was open, so that undo never writes
+   one document over the saved copy of another. */
+function historyEntry(json) {
+    return { doc: json || JSON.stringify(doc), link: currentSaveId };
+}
+
+function pushHistory(json) {
+    past.push(historyEntry(json));
     if (past.length > 60) past.shift();
     future = [];
     syncHistoryButtons();
+}
+
+function snapshot() {
+    snapArmed = false;
+    pushHistory();
 }
 
 function rememberSnapshot() {
@@ -1227,8 +1267,10 @@ function rememberSnapshot() {
     snapArmed = true;
 }
 
-function restore(next) {
-    doc = next;
+function restore(entry) {
+    snapArmed = false;
+    doc = JSON.parse(entry.doc);
+    currentSaveId = entry.link;
     normalize(doc);
     lang = doc.lang;
     try { localStorage.setItem(STORAGE_LANG, lang); } catch (error) { /* keep going */ }
@@ -1247,15 +1289,15 @@ function syncHistoryButtons() {
 
 function undo() {
     if (!past.length) return;
-    future.push(JSON.stringify(doc));
-    restore(JSON.parse(past.pop()));
+    future.push(historyEntry());
+    restore(past.pop());
     syncHistoryButtons();
 }
 
 function redo() {
     if (!future.length) return;
-    past.push(JSON.stringify(doc));
-    restore(JSON.parse(future.pop()));
+    past.push(historyEntry());
+    restore(future.pop());
     syncHistoryButtons();
 }
 
@@ -1284,12 +1326,14 @@ function save() {
         localStorage.setItem(STORAGE_DOC, JSON.stringify(doc));
         documentLive = true;
         updateLinkedSave();
+        storeSaveLink();
         if (!saveOk || document.getElementById("save-state")) markSaved(true);
     } catch (error) {
         if (saveOk) markSaved(false);
     }
     updateFilenamePreview();
     refreshIdentity();
+    schedulePageGuides();
 }
 
 function syncFilenameFromPerson() {
@@ -1330,12 +1374,19 @@ function columnOf(id) {
     return "main";
 }
 
-function plainName() {
-    const found = doc.sidebar.concat(doc.main).find(function (item) { return item.type === "name"; });
-    if (!found) return "";
+function plainFieldText(html) {
     const holder = document.createElement("div");
-    holder.innerHTML = found.fields.html || "";
+    holder.innerHTML = String(html || "").replace(/<br\s*\/?>/gi, " ");
     return (holder.textContent || "").replace(/\s+/g, " ").trim();
+}
+
+function personName(data) {
+    const found = data.sidebar.concat(data.main).find(function (item) { return item.type === "name"; });
+    return found ? plainFieldText(found.fields && found.fields.html) : "";
+}
+
+function plainName() {
+    return personName(doc);
 }
 
 /* CC0-1.0 — https://creativecommons.org/publicdomain/zero/1.0/ */
@@ -1375,8 +1426,8 @@ function looksLikeDate(line) {
 
 function buildCvData(data) {
     const next = { version: 1, lang: lang, kind: "cv", theme: doc.theme, sidebar: [], main: [] };
-    next.sidebar.push(block("name", { html: textToHtml(data.name || t("ph.name")) }));
-    next.sidebar.push(block("role", { html: textToHtml(data.role || t("ph.role")) }));
+    next.sidebar.push(block("name", { html: textToHtml(data.name) }));
+    next.sidebar.push(block("role", { html: textToHtml(data.role) }));
     const contacts = [
         ["city", data.city],
         ["phone", data.phone],
@@ -1419,8 +1470,8 @@ function buildCvData(data) {
 
 function buildLetterData(data) {
     const next = { version: 1, lang: lang, kind: "letter", theme: doc.theme, sidebar: [], main: [] };
-    next.sidebar.push(block("name", { html: textToHtml(data.name || t("ph.name")) }));
-    next.sidebar.push(block("role", { html: textToHtml(data.role || t("ph.role")) }));
+    next.sidebar.push(block("name", { html: textToHtml(data.name) }));
+    next.sidebar.push(block("role", { html: textToHtml(data.role) }));
     const contacts = [["city", data.city], ["phone", data.phone], ["email", data.email]].filter(function (row) { return row[1]; });
     if (contacts.length) {
         next.sidebar.push(barHeading("doc.contact"));
@@ -1577,6 +1628,7 @@ function parseLoose(text, kind) {
 function installDocument(next, keepTheme) {
     if (keepTheme && doc) next.theme = doc.theme;
     snapshot();
+    if (!keepTheme) currentSaveId = "";
     doc = next;
     normalize(doc);
     selectedId = null;
@@ -1969,8 +2021,13 @@ function applyThemeFields(theme, rest) {
 
 function applyMarked(raw) {
     const parsed = parseMarked(raw);
-    const next = { version: 1, lang: lang, kind: parsed.kind, theme: doc.theme, sidebar: [], main: [] };
+    const next = { version: 1, lang: lang, kind: parsed.kind, theme: Object.assign({}, doc.theme), sidebar: [], main: [] };
     const seen = {};
+    /* The text format leaves the picture file out. Put the picture that is on
+       the page back in the same frame. */
+    const pictures = doc.sidebar.concat(doc.main).filter(function (item) { return item.type === "photo"; });
+    const kept = [];
+    let photoCount = 0;
     let useful = false;
     let sign = "";
     function marker(flag, key) {
@@ -2123,6 +2180,13 @@ function applyMarked(raw) {
             useful = true;
         } else if (head === "PHOTO") {
             const item = placePhoto(next, rest);
+            const before = pictures[photoCount] && pictures[photoCount].fields;
+            photoCount += 1;
+            if (item.fields.src && before && before.src && !item.fields.pending && (before.url || "") === item.fields.url) {
+                item.fields.src = before.src;
+                item.fields.original = before.original || "";
+                kept.push(item);
+            }
             if (item.fields.pending) {
                 photoLoads.push([item, item.fields.pending]);
                 delete item.fields.pending;
@@ -2146,7 +2210,7 @@ function applyMarked(raw) {
     save();
     photoLoads.forEach(function (pair) { importPhotoAddress(pair[0], pair[1]); });
     doc.sidebar.concat(doc.main).forEach(function (item) {
-        if (item.type === "photo" && /^https:\/\//i.test(item.fields.url || "")) importPhotoAddress(item, item.fields.url);
+        if (item.type === "photo" && kept.indexOf(item) < 0 && /^https:\/\//i.test(item.fields.url || "")) importPhotoAddress(item, item.fields.url);
     });
 }
 /* CC0-1.0 — https://creativecommons.org/publicdomain/zero/1.0/ */
@@ -2245,71 +2309,56 @@ function showGhost(text, x, y) {
     ghost.style.top = (y + 16) + "px";
 }
 
+/* The block stays where it is until the pointer is released. Moving it earlier
+   ends the pointer capture, and then the release never arrives. */
 function bindDrag(handle, blockEl) {
     handle.addEventListener("pointerdown", function (event) {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || activeDragCancel) return;
         event.preventDefault();
         event.stopPropagation();
-        const originParent = blockEl.parentElement;
-        const originNext = blockEl.nextSibling;
-        let cancelled = false;
+        const pointerId = event.pointerId;
+        const item = findBlock(blockEl.dataset.id);
+        let spot = null;
         blockEl.classList.add("is-dragging");
-        blockEl.style.pointerEvents = "none";
         document.body.classList.add("is-dragging");
         const bar = document.getElementById("floatbar");
         if (bar) bar.hidden = true;
         ensureDragChrome();
         function finish(commit) {
             activeDragCancel = null;
-            handle.removeEventListener("pointermove", move);
-            handle.removeEventListener("pointerup", up);
-            handle.removeEventListener("pointercancel", up);
+            window.removeEventListener("pointermove", move, true);
+            window.removeEventListener("pointerup", up, true);
+            window.removeEventListener("pointercancel", stop, true);
             blockEl.classList.remove("is-dragging");
-            blockEl.style.pointerEvents = "";
             clearDrop();
-            function showBar() {
-                updateInspector();
-                positionFloatbar();
-            }
-            if (!commit || cancelled) {
-                if (originParent) originParent.insertBefore(blockEl, originNext);
-                showBar();
+            const before = spot && spot.before;
+            const stays = !spot || before === blockEl || (blockEl.parentElement === spot.column && blockEl.nextElementSibling === before);
+            if (!commit || stays) {
+                select(blockEl.dataset.id);
                 return;
             }
-            const from = columnOf(blockEl.dataset.id);
             const previous = JSON.stringify(doc);
+            spot.column.insertBefore(blockEl, before);
             syncColumnsFromDom();
-            if (JSON.stringify(doc) === previous) {
-                showBar();
-                return;
-            }
-            past.push(previous);
-            if (past.length > 60) past.shift();
-            future = [];
-            syncHistoryButtons();
+            pushHistory(previous);
+            selectedId = blockEl.dataset.id;
+            render();
             save();
-            if (columnOf(blockEl.dataset.id) !== from) render();
-            else showBar();
         }
         function move(moveEvent) {
+            if (moveEvent.pointerId !== pointerId) return;
             nudgeScroll(moveEvent.clientX, moveEvent.clientY);
-            const spot = dropTarget(moveEvent.clientX, moveEvent.clientY, blockEl);
+            spot = dropTarget(moveEvent.clientX, moveEvent.clientY, blockEl);
             paintDrop(spot);
-            if (!spot) return;
-            const before = spot.before && spot.before.parentElement === spot.column ? spot.before : null;
-            if (blockEl.parentElement !== spot.column || blockEl.nextSibling !== before) {
-                spot.column.insertBefore(blockEl, before);
-            }
+            if (item) showGhost(t("type." + item.type), moveEvent.clientX, moveEvent.clientY);
         }
-        function up() { finish(true); }
-        activeDragCancel = function () {
-            cancelled = true;
-            finish(false);
-        };
-        handle.addEventListener("pointermove", move);
-        handle.addEventListener("pointerup", up);
-        handle.addEventListener("pointercancel", up);
-        try { handle.setPointerCapture(event.pointerId); } catch (error) { /* synthetic events */ }
+        function up(upEvent) { if (upEvent.pointerId === pointerId) finish(true); }
+        function stop(stopEvent) { if (stopEvent.pointerId === pointerId) finish(false); }
+        activeDragCancel = function () { finish(false); };
+        window.addEventListener("pointermove", move, true);
+        window.addEventListener("pointerup", up, true);
+        window.addEventListener("pointercancel", stop, true);
+        try { handle.setPointerCapture(pointerId); } catch (error) { /* synthetic events */ }
     });
 }
 
@@ -2318,6 +2367,11 @@ function bindLibraryCard(button, type) {
     let dragging = false;
     let pointerId = null;
     let fromGrip = false;
+    /* The click that follows a drag comes right after it, or not at all. */
+    function suppressNextClick() {
+        button.dataset.suppressClick = "1";
+        window.setTimeout(function () { button.dataset.suppressClick = ""; }, 60);
+    }
     button.addEventListener("pointerdown", function (event) {
         if (event.button !== 0) return;
         fromGrip = !!(event.target.closest && event.target.closest(".library-grip"));
@@ -2335,7 +2389,7 @@ function bindLibraryCard(button, type) {
             if (dx * dx + dy * dy < 36) return;
             dragging = true;
             try { button.setPointerCapture(pointerId); } catch (error) { /* already gone */ }
-            if (narrowStudio()) setStudioPane("page");
+            if (narrowStudio()) setStudioPane(homePane());
             document.body.classList.add("is-dragging");
             const bar = document.getElementById("floatbar");
             if (bar) bar.hidden = true;
@@ -2344,7 +2398,7 @@ function bindLibraryCard(button, type) {
                 dragging = false;
                 start = null;
                 fromGrip = false;
-                button.dataset.suppressClick = "1";
+                suppressNextClick();
                 try { button.releasePointerCapture(pointerId); } catch (error) { /* not captured */ }
                 clearDrop();
                 updateInspector();
@@ -2358,14 +2412,13 @@ function bindLibraryCard(button, type) {
     function end(event) {
         if (!start || event.pointerId !== pointerId) return;
         const dropped = dragging;
-        const gripTap = fromGrip;
         const spot = dropped ? dropTarget(event.clientX, event.clientY, null) : null;
         start = null;
         dragging = false;
         fromGrip = false;
         activeDragCancel = null;
         clearDrop();
-        if (dropped || gripTap) button.dataset.suppressClick = "1";
+        if (dropped) suppressNextClick();
         if (!dropped || !spot) {
             updateInspector();
             return;
@@ -2375,13 +2428,12 @@ function bindLibraryCard(button, type) {
         insertBlockAt(type, spot);
     }
     button.addEventListener("pointerup", end);
-    button.addEventListener("pointercancel", function (event) {
+    button.addEventListener("pointercancel", function () {
         start = null;
         dragging = false;
         fromGrip = false;
         activeDragCancel = null;
         clearDrop();
-        if (event.pointerId === pointerId) button.dataset.suppressClick = "1";
     });
     button.addEventListener("click", function (event) {
         if (button.dataset.suppressClick) {
@@ -2391,7 +2443,7 @@ function bindLibraryCard(button, type) {
             return;
         }
         addBlock(type);
-        if (narrowStudio()) setStudioPane("page");
+        if (narrowStudio()) setStudioPane(homePane());
     });
 }
 
@@ -2505,9 +2557,9 @@ function editable(className, html, write, placeholder) {
     node.classList.toggle("is-blank", fieldIsBlank(node));
     node.addEventListener("focus", function () {
         activeField = node;
-        rememberSnapshot();
     });
     node.addEventListener("input", function () {
+        rememberSnapshot();
         node.classList.toggle("is-blank", fieldIsBlank(node));
         write(serialize(node));
     });
@@ -2677,7 +2729,7 @@ function lineList(item, key, asList) {
         remove.addEventListener("click", function () {
             snapshot();
             item.fields[key].splice(index, 1);
-            if (!item.fields[key].length) item.fields[key].push(escapeHtml(t("ph.text")));
+            if (!item.fields[key].length) item.fields[key].push("");
             render();
             save();
         });
@@ -2735,8 +2787,17 @@ function renderBlock(item) {
     bindDrag(handle, node);
     node.appendChild(handle);
     node.addEventListener("pointerdown", function (event) {
-        if (event.target.closest(".drag-handle") || event.target.closest(".line-x")) return;
+        if (event.pointerType === "touch" || event.target.closest(".drag-handle, .line-x")) return;
         select(item.id);
+    });
+    /* A finger that scrolls also starts with pointerdown, so touch waits for the tap. */
+    node.addEventListener("click", function (event) {
+        if (event.target.closest(".drag-handle, .line-x")) return;
+        if (compactStudio() && document.body.dataset.pane === "page") {
+            editFromPreview(item.id);
+            return;
+        }
+        if (selectedId !== item.id) select(item.id);
     });
 
     const fields = item.fields;
@@ -2771,6 +2832,7 @@ function renderBlock(item) {
         frame.addEventListener("click", function (event) {
             event.preventDefault();
             event.stopPropagation();
+            if (selectedId !== item.id) select(item.id);
             if (fields.src || fields.original) openPhotoCrop(item.id);
             else pickPhoto(item.id);
         });
@@ -2985,7 +3047,9 @@ function syncLibraryHint() {
     if (!note) return;
     const item = selectedBlock();
     const lines = item && (item.type === "list" || item.type === "timeline" || item.type === "closing");
-    const hint = narrowStudio() ? t("ui.dragHintTouch") : t("ui.dragHint");
+    let hint = t("ui.dragHint");
+    if (compactStudio()) hint = t("ui.dragHintTap");
+    else if (narrowStudio()) hint = t("ui.dragHintTouch");
     note.textContent = lines ? t("shell.addItem") + " " + t("ui.hint") : hint;
 }
 
@@ -2993,6 +3057,11 @@ function positionFloatbar() {
     const bar = document.getElementById("floatbar");
     const node = selectedId && document.querySelector('.block[data-id="' + selectedId + '"]');
     if (!bar || bar.hidden || !node) return;
+    if (compactStudio()) {
+        bar.style.left = "";
+        bar.style.top = "";
+        return;
+    }
     const rect = node.getBoundingClientRect();
     const width = bar.offsetWidth || 280;
     let left = rect.left + rect.width / 2 - width / 2;
@@ -3018,12 +3087,12 @@ function updatePageGuides() {
     const guides = document.getElementById("guides");
     const status = document.getElementById("page-status");
     if (!sheet || !guides) return;
-    const width = sheet.offsetWidth;
-    if (!width) return;
-    const pagePx = width * (297 / 210);
-    const pages = Math.max(1, Math.ceil((sheet.scrollHeight - 1) / pagePx));
+    const size = pageSize();
+    if (!size.width) return;
+    const pagePx = size.width * (297 / 210);
+    const pages = pageCount();
     guides.replaceChildren();
-    for (let index = 1; index < pages; index++) {
+    for (let index = 1; index < pages && index * pagePx < size.height; index++) {
         const line = document.createElement("div");
         line.className = "page-break";
         line.style.top = (index * pagePx) + "px";
@@ -3043,11 +3112,34 @@ function updatePageGuides() {
     applyStageScale(stageScale);
 }
 
-function pageCount() {
+/* The page at A4 width. When the sheet on screen is reflowed or on a hidden
+   pane, a copy outside the screen is measured instead. */
+function pageSize() {
     const sheet = document.getElementById("sheet");
-    if (!sheet || !sheet.offsetWidth) return 1;
-    const pagePx = sheet.offsetWidth * (297 / 210);
-    return Math.max(1, Math.ceil((sheet.scrollHeight - 1) / pagePx));
+    if (!sheet || document.body.dataset.phase !== "studio") return { width: 0, height: 0 };
+    if (!reflowed() && sheet.offsetWidth) return { width: sheet.offsetWidth, height: sheet.scrollHeight };
+    const copy = detachedSheet("sheet-probe");
+    const size = { width: copy.offsetWidth, height: copy.scrollHeight };
+    copy.parentElement.remove();
+    return size;
+}
+
+function countPages(size) {
+    if (!size.width) return 1;
+    return Math.max(1, Math.ceil((size.height - 1) / (size.width * (297 / 210))));
+}
+
+function pageCount() {
+    if (document.body.dataset.phase !== "studio" || countPages(pageSize()) < 2) return 1;
+    const copy = detachedSheet("sheet-probe");
+    const pages = layPages(copy);
+    copy.parentElement.remove();
+    return pages;
+}
+
+function schedulePageGuides() {
+    window.clearTimeout(guideTimer);
+    guideTimer = window.setTimeout(updatePageGuides, 200);
 }
 
 function previewFitScale() {
@@ -3058,12 +3150,12 @@ function previewFitScale() {
     const pad = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
     const available = preview.clientWidth - pad - 8;
     if (!available) return 1;
-    return Math.max(0.4, Math.min(1, available / sheet.offsetWidth));
+    return Math.max(0.25, Math.min(1, available / sheet.offsetWidth));
 }
 
 function setZoom(scale, touched) {
     zoomTouched = !!touched;
-    const next = Math.max(0.4, Math.min(1.3, scale || 1));
+    const next = Math.max(0.25, Math.min(1.3, scale || 1));
     const zoom = document.getElementById("zoom");
     const pct = Math.round(next * 100);
     if (zoom) zoom.value = String(pct);
@@ -3079,7 +3171,7 @@ function fitStage(retry) {
         if (!retry) requestAnimationFrame(function () { fitStage(true); });
         return;
     }
-    setZoom(previewFitScale(), false);
+    if (!reflowed()) setZoom(previewFitScale(), false);
     updatePageGuides();
 }
 
@@ -3089,6 +3181,12 @@ function applyStageScale(scale) {
     const inner = document.getElementById("stage-scale");
     const sheet = document.getElementById("sheet");
     if (!stage || !inner || !sheet) return;
+    if (reflowed()) {
+        inner.style.transform = "";
+        stage.style.width = "";
+        stage.style.height = "";
+        return;
+    }
     inner.style.transform = stageScale === 1 ? "" : "scale(" + stageScale + ")";
     const width = sheet.offsetWidth;
     const height = sheet.offsetHeight;
@@ -3112,7 +3210,9 @@ function useTemplate(kind) {
 function addBlock(type) {
     snapshot();
     const item = createBlock(type);
-    doc[addTarget].push(item);
+    const list = doc[addTarget];
+    const after = list.findIndex(function (entry) { return entry.id === selectedId; });
+    list.splice(after < 0 ? list.length : after + 1, 0, item);
     selectedId = item.id;
     render();
     save();
@@ -3139,6 +3239,21 @@ function moveBlock(delta) {
     node.tabIndex = -1;
     node.focus();
     node.scrollIntoView({ block: "nearest" });
+}
+
+/* Move the block to the other column, for a screen where dragging is awkward. */
+function switchColumn() {
+    const item = selectedBlock();
+    if (!item) return;
+    const from = columnOf(item.id);
+    const to = from === "sidebar" ? "main" : "sidebar";
+    snapshot();
+    doc[from] = doc[from].filter(function (entry) { return entry.id !== item.id; });
+    doc[to].push(item);
+    render();
+    save();
+    const node = document.querySelector('.block[data-id="' + item.id + '"]');
+    if (node) node.scrollIntoView({ block: "center" });
 }
 
 function duplicateBlock() {
@@ -3181,6 +3296,7 @@ function addLine() {
     else item.fields.items.push("");
     render();
     save();
+    focusLine(item.id, (item.fields.items || item.fields.paragraphs).length - 1);
 }
 
 function stripSpans(fields) {
@@ -3470,8 +3586,11 @@ function downscaleImage(image, max) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.9);
+    const pen = canvas.getContext("2d");
+    pen.fillStyle = "#fff";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.88);
 }
 
 function aspectNumber(value) {
@@ -3501,6 +3620,7 @@ function closePhotoCrop() {
         cropper.destroy();
         cropper = null;
     }
+    photoDraft = null;
     dialog.hidden = true;
     const back = photoReturnFocus;
     photoReturnFocus = null;
@@ -3585,9 +3705,9 @@ function ensurePdfLibs() {
     if (window.dompdf && window.PDFLib && typeof FONT_DATA !== "undefined") return Promise.resolve();
     if (!pdfLibsPromise) {
         pdfLibsPromise = Promise.all([
-            loadAsset("vendor/dompdf.min.js", "js"),
-            loadAsset("vendor/pdf-lib.min.js", "js"),
-            loadAsset("vendor/fonts.js", "js")
+            loadAsset("/vendor/dompdf.min.js", "js"),
+            loadAsset("/vendor/pdf-lib.min.js", "js"),
+            loadAsset("/vendor/fonts.js", "js")
         ]).catch(function (error) {
             pdfLibsPromise = null;
             throw error;
@@ -3600,13 +3720,13 @@ function ensureCropper() {
     if (!document.querySelector('link[data-cropper]')) {
         const link = document.createElement("link");
         link.rel = "stylesheet";
-        link.href = "vendor/cropper.min.css";
+        link.href = "/vendor/cropper.min.css";
         link.setAttribute("data-cropper", "1");
         document.head.appendChild(link);
     }
     if (typeof Cropper !== "undefined") return Promise.resolve();
     if (!cropperPromise) {
-        cropperPromise = loadAsset("vendor/cropper.min.js", "js").catch(function (error) {
+        cropperPromise = loadAsset("/vendor/cropper.min.js", "js").catch(function (error) {
             cropperPromise = null;
             throw error;
         });
@@ -3618,6 +3738,7 @@ function openPhotoCrop(id) {
     ensureCropper().then(function () {
         openPhotoCropNow(id);
     }).catch(function () {
+        photoDraft = null;
         showError(t("photo.fail"));
     });
 }
@@ -3625,7 +3746,8 @@ function openPhotoCrop(id) {
 function openPhotoCropNow(id) {
     const item = findBlock(id);
     if (!item) return;
-    const src = item.fields.original || item.fields.src;
+    const draft = photoDraft && photoDraft.id === id ? photoDraft.original : "";
+    const src = draft || item.fields.original || item.fields.src;
     if (!src) {
         pickPhoto(id);
         return;
@@ -3641,7 +3763,7 @@ function openPhotoCropNow(id) {
         cropper.destroy();
         cropper = null;
     }
-    photoReturnFocus = document.activeElement;
+    if (dialog.hidden) photoReturnFocus = document.activeElement;
     dialog.hidden = false;
     paintPhotoWidth(item);
     markCropAspect(aspectNumber(item.fields.aspect));
@@ -3681,6 +3803,10 @@ function applyPhotoCrop() {
     const canvas = cropper.getCroppedCanvas({ maxWidth: 900, maxHeight: 1200, fillColor: "#fff", imageSmoothingQuality: "high" });
     if (!canvas) return;
     snapshot();
+    if (photoDraft && photoDraft.id === item.id) {
+        item.fields.original = photoDraft.original;
+        item.fields.url = "";
+    }
     item.fields.src = canvas.toDataURL("image/jpeg", 0.86);
     item.fields.aspect = aspectName(cropRatio);
     closePhotoCrop();
@@ -3695,11 +3821,7 @@ function readPhotoFile(file) {
         loadImage(String(reader.result || "")).then(function (image) {
             const item = findBlock(photoTargetId);
             if (!item) return;
-            snapshot();
-            item.fields.original = downscaleImage(image, 1600);
-            item.fields.url = "";
-            render();
-            save();
+            photoDraft = { id: item.id, original: downscaleImage(image, 1400) };
             openPhotoCrop(item.id);
         }).catch(function () { showError(t("photo.fail")); });
     };
@@ -3713,7 +3835,7 @@ function rememberPhotoAddress(item, address) {
 
 function storePhotoImage(item, dataUrl, address) {
     return loadImage(dataUrl).then(function (image) {
-        const stored = downscaleImage(image, 1600);
+        const stored = downscaleImage(image, 1400);
         snapshot();
         item.fields.original = stored;
         item.fields.src = stored;
@@ -3857,17 +3979,98 @@ function getFontConfig() {
     return fontConfigPromise;
 }
 
+/* A copy of the page at its real A4 size, outside the screen. The editor can
+   be zoomed, reflowed for a phone, or on another pane while this is measured
+   or printed. */
+function detachedSheet(className) {
+    const copy = document.getElementById("sheet").cloneNode(true);
+    copy.removeAttribute("id");
+    copy.querySelectorAll("[id]").forEach(function (node) { node.removeAttribute("id"); });
+    copy.querySelectorAll(".drag-handle, .line-x, .photo-edit, .column-hint").forEach(function (node) { node.remove(); });
+    copy.querySelectorAll(".is-selected").forEach(function (node) { node.classList.remove("is-selected"); });
+    copy.querySelectorAll("[contenteditable]").forEach(function (node) { node.removeAttribute("contenteditable"); });
+    copy.classList.add(className);
+    const host = document.createElement("div");
+    host.className = "sheet-host";
+    host.setAttribute("aria-hidden", "true");
+    host.appendChild(copy);
+    document.body.appendChild(host);
+    return copy;
+}
+
+/* Keeps a block whole when a page ends inside it: it moves to the next page,
+   below a small margin, and takes the heading above it along. Returns the
+   number of pages and makes the columns fill the last one. */
+function layPages(copy) {
+    const page = copy.offsetWidth * (297 / 210);
+    const top = copy.getBoundingClientRect().top;
+    const isHeading = function (node) { return node.matches(".heading") || !!node.querySelector(".heading"); };
+    copy.querySelectorAll(".col").forEach(function (column) {
+        const blocks = Array.from(column.querySelectorAll(":scope > .block"));
+        const pushed = new Set();
+        for (let i = 0; i < blocks.length; i++) {
+            const box = blocks[i].getBoundingClientRect();
+            const end = (Math.floor((box.top - top) / page) + 1) * page;
+            const flush = box.top - top - (end - page);
+            const crosses = box.bottom - top > end - 12 && box.height < page / 2;
+            if (!crosses && !(end > page * 1.5 && flush < 24)) continue;
+            const above = crosses && i > 0 && isHeading(blocks[i - 1]) ? i - 1 : i;
+            if (pushed.has(above)) continue;
+            pushed.add(above);
+            const node = blocks[above];
+            const target = (crosses ? end : end - page) + 28;
+            /* Twice: the first round can disappear in a collapsed margin. */
+            for (let round = 0; round < 2; round++) {
+                const short = target - (node.getBoundingClientRect().top - top);
+                const margin = parseFloat(getComputedStyle(node).marginTop) || 0;
+                node.style.marginTop = Math.ceil(margin + short) + "px";
+            }
+            i = above;
+        }
+    });
+    const pages = Math.max(1, Math.ceil((copy.scrollHeight - 1) / page));
+    if (pages > 1) copy.style.minHeight = Math.floor(pages * page) + "px";
+    return pages;
+}
+
+/* The PDF library ignores text-transform and puts list markers too far out,
+   so capitals and bullets are written into the copy. */
+function writeStyledText(copy) {
+    const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(function (node) {
+        if (getComputedStyle(node.parentElement).textTransform === "uppercase") {
+            node.data = node.data.toLocaleUpperCase(doc.lang);
+        }
+    });
+    copy.querySelectorAll(".bullets li").forEach(function (item) {
+        const dot = document.createElement("span");
+        dot.className = "bullet-dot";
+        dot.textContent = "\u2022";
+        item.insertBefore(dot, item.firstChild);
+    });
+}
+
+function paintedDrawing(img) {
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth || 240;
+    canvas.height = img.naturalHeight || 320;
+    try {
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL("image/png");
+    } catch (error) {
+        return img.getAttribute("src");
+    }
+}
+
 async function buildPdfBytes() {
     if (!window.dompdf || typeof dompdf.renderToBytes !== "function" || !window.PDFLib) {
         throw new Error(t("ui.libError"));
     }
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    const previousScale = stageScale;
-    applyStageScale(1);
-    document.body.classList.add("pdf-exporting");
-    const stamped = [];
-    document.querySelectorAll("#sheet .skill, #sheet .intro, #sheet .heading").forEach(function (node) {
-        stamped.push([node, node.getAttribute("style")]);
+    const sheet = detachedSheet("sheet-export");
+    const host = sheet.parentElement;
+    sheet.querySelectorAll(".skill, .intro, .heading").forEach(function (node) {
         const computed = getComputedStyle(node);
         if (node.classList.contains("skill") || node.classList.contains("intro")) {
             node.style.backgroundColor = computed.backgroundColor;
@@ -3881,20 +4084,15 @@ async function buildPdfBytes() {
             node.style.borderBottomColor = computed.borderBottomColor;
         }
     });
-    const photoSources = [];
-    document.querySelectorAll("#sheet .photo-frame img").forEach(function (img) {
-        const src = img.getAttribute("src") || "";
-        if (src.indexOf("data:image/svg") !== 0) return;
-        const canvas = document.createElement("canvas");
-        canvas.width = img.naturalWidth || 240;
-        canvas.height = img.naturalHeight || 320;
-        try {
-            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-            photoSources.push([img, src]);
-            img.setAttribute("src", canvas.toDataURL("image/png"));
-        } catch (error) { /* keep the drawing */ }
-    });
     try {
+        const images = Array.from(sheet.querySelectorAll(".photo-frame img"));
+        await Promise.all(images.map(function (img) {
+            return img.decode ? img.decode().catch(function () { /* a broken picture stays out */ }) : null;
+        }));
+        images.forEach(function (img) {
+            const src = img.getAttribute("src") || "";
+            if (src.indexOf("data:image/svg") === 0) img.setAttribute("src", paintedDrawing(img));
+        });
         const family = fontChoice().family;
         await document.fonts.load("16px " + family);
         await document.fonts.load("700 16px " + family);
@@ -3902,7 +4100,9 @@ async function buildPdfBytes() {
         await new Promise(function (resolve) {
             requestAnimationFrame(function () { requestAnimationFrame(resolve); });
         });
-        const rendered = await dompdf.renderToBytes(document.getElementById("sheet"), {
+        writeStyledText(sheet);
+        layPages(sheet);
+        const rendered = await dompdf.renderToBytes(sheet, {
             format: "a4",
             pagination: true,
             pageConfig: {
@@ -3929,25 +4129,13 @@ async function buildPdfBytes() {
         });
         return await pdf.save();
     } finally {
-        stamped.forEach(function (pair) {
-            if (pair[1] === null) pair[0].removeAttribute("style");
-            else pair[0].setAttribute("style", pair[1]);
-        });
-        photoSources.forEach(function (pair) { pair[0].setAttribute("src", pair[1]); });
-        applyStageScale(previousScale);
-        document.body.classList.remove("pdf-exporting");
+        host.remove();
     }
-}
-
-function plainFieldText(html) {
-    const holder = document.createElement("div");
-    holder.innerHTML = html || "";
-    return (holder.textContent || "").replace(/\s+/g, " ").trim();
 }
 
 function downloadWarnings() {
     const known = {};
-    ["name", "role", "text", "heading", "label", "title", "date", "org", "to", "subject"].forEach(function (key) {
+    ["name", "role", "text"].forEach(function (key) {
         known[t("ph." + key)] = true;
     });
     let placeholders = 0;
@@ -3981,6 +4169,7 @@ async function downloadPdf(force) {
         }
     }
     const button = document.getElementById("download");
+    if (button.disabled) return;
     button.disabled = true;
     button.textContent = t("ui.working");
     showError("");
@@ -4362,11 +4551,63 @@ function writeSaves(list) {
         localStorage.setItem(STORAGE_SAVES, JSON.stringify(list));
     } catch (error) {
         showToast(t("ui.saveFail"), "error");
+        return false;
     }
     const count = String(list.length || "");
     document.querySelectorAll(".saves-count").forEach(function (node) {
         node.textContent = count;
     });
+    return true;
+}
+
+function storeSaveLink() {
+    try {
+        if (currentSaveId) localStorage.setItem(STORAGE_LINK, currentSaveId);
+        else localStorage.removeItem(STORAGE_LINK);
+    } catch (error) { /* private mode */ }
+}
+
+function restoreSaveLink() {
+    let id = "";
+    try { id = localStorage.getItem(STORAGE_LINK) || ""; } catch (error) { id = ""; }
+    currentSaveId = id && readSaves().some(function (item) { return item.id === id; }) ? id : "";
+}
+
+function hasText(data) {
+    return data.sidebar.concat(data.main).some(function (item) {
+        const fields = item.fields || {};
+        if (item.type === "photo") return !!(fields.original || fields.url);
+        return ["html", "title", "body", "date", "org", "to", "subject", "items", "paragraphs"].some(function (key) {
+            return [].concat(fields[key] || []).some(function (value) { return plainFieldText(value); });
+        });
+    });
+}
+
+/* A template link replaces the open document. Put that document in Saves first.
+   "" means there was nothing to keep, "fail" means it could not be kept. */
+function stashStoredDocument() {
+    let raw = "";
+    let stored = null;
+    try {
+        raw = localStorage.getItem(STORAGE_DOC) || "";
+        if (!raw || raw === localStorage.getItem(STORAGE_TEMPLATE)) return "";
+        stored = JSON.parse(raw);
+    } catch (error) {
+        return "";
+    }
+    if (!stored || stored.version !== 1 || !Array.isArray(stored.sidebar) || !Array.isArray(stored.main) || !hasText(stored)) return "";
+    const list = readSaves();
+    if (list.some(function (item) { return JSON.stringify(item.doc) === raw; })) return "";
+    const kind = stored.kind === "letter" ? "letter" : "cv";
+    list.unshift({
+        id: newSaveId(),
+        name: personName(stored) || t(kind === "letter" ? "ui.savesKindLetter" : "ui.savesKindCv"),
+        kind: kind,
+        lang: stored.lang === "en" ? "en" : "nl",
+        updated: Date.now(),
+        doc: stored
+    });
+    return writeSaves(list) ? "kept" : "fail";
 }
 
 function saveTitle() {
@@ -4412,17 +4653,22 @@ function rememberSave(asCopy) {
         doc: JSON.parse(JSON.stringify(doc))
     };
     const index = list.findIndex(function (item) { return item.id === id; });
+    if (index < 0 && list.length >= SAVE_LIMIT) {
+        showToast(t("ui.savesFull").replace("{n}", String(SAVE_LIMIT)), "error");
+        return;
+    }
     if (index >= 0) list[index] = next;
     else list.unshift(next);
-    if (list.length > SAVE_LIMIT) list.length = SAVE_LIMIT;
-    writeSaves(list);
+    if (!writeSaves(list)) return;
     currentSaveId = id;
+    storeSaveLink();
     paintSaves();
     showStatus(t(asCopy ? "ui.savesCopied" : "ui.savesStored"));
 }
 
 function clearSaves() {
     currentSaveId = "";
+    storeSaveLink();
     try { localStorage.removeItem(STORAGE_SAVES); } catch (error) { /* private mode */ }
     writeSaves([]);
     paintSaves();
@@ -4431,6 +4677,7 @@ function clearSaves() {
 function forgetSave(id) {
     const list = readSaves().filter(function (item) { return item.id !== id; });
     if (currentSaveId === id) currentSaveId = "";
+    storeSaveLink();
     writeSaves(list);
     paintSaves();
 }
@@ -4516,9 +4763,12 @@ function duplicateSave(id) {
     copy.id = newSaveId();
     copy.updated = Date.now();
     const list = readSaves();
+    if (list.length >= SAVE_LIMIT) {
+        showToast(t("ui.savesFull").replace("{n}", String(SAVE_LIMIT)), "error");
+        return;
+    }
     list.unshift(copy);
-    if (list.length > SAVE_LIMIT) list.length = SAVE_LIMIT;
-    writeSaves(list);
+    if (!writeSaves(list)) return;
     paintSaves();
     showStatus(t("ui.savesStored"));
 }
@@ -4546,14 +4796,12 @@ async function downloadSaved(id, button) {
     const item = readSaves().find(function (entry) { return entry.id === id; });
     if (!item || saveSwap) return;
     const nameInput = document.getElementById("pdf-name");
-    const studio = document.getElementById("studio");
     const backup = {
         doc: JSON.parse(JSON.stringify(doc)),
         lang: lang,
         name: nameInput ? nameInput.value : "",
         custom: filenameCustom,
-        id: currentSaveId,
-        hidden: !!(studio && studio.hidden)
+        id: currentSaveId
     };
     saveSwap = true;
     if (button) {
@@ -4566,24 +4814,18 @@ async function downloadSaved(id, button) {
         lang = doc.lang === "en" ? "en" : "nl";
         if (nameInput) nameInput.value = item.name || "";
         render();
-        if (studio && studio.hidden) {
-            studio.hidden = false;
-            document.body.classList.add("pdf-offstage");
-        }
         await ensurePdfLibs();
         downloadBlob(await buildPdfBytes(), pdfFilename());
         showStatus(t("ui.downloaded").replace("{name}", pdfFilename()));
     } catch (error) {
         showError(t("ui.pdfError") + " " + (error && error.message ? error.message : ""));
     } finally {
-        document.body.classList.remove("pdf-offstage");
         doc = backup.doc;
         normalize(doc);
         lang = backup.lang;
         currentSaveId = backup.id;
         filenameCustom = backup.custom;
         if (nameInput) nameInput.value = backup.name;
-        if (studio && backup.hidden) studio.hidden = true;
         render();
         saveSwap = false;
         if (button) {
@@ -4730,9 +4972,12 @@ function syncFaqSchema() {
 
 function setLanguage(next) {
     if (setupState.source === "guided") storeGuideStep();
+    const modelBox = document.getElementById("setup-model-text");
+    const untouched = !!(modelBox && setupState.source === "model" && modelBox.value === modelTemplate());
     lang = next === "en" ? "en" : "nl";
     doc.lang = lang;
     try { localStorage.setItem(STORAGE_LANG, lang); } catch (error) { /* ignore */ }
+    if (untouched) modelBox.value = modelTemplate();
     applyLanguage();
     render();
     save();
@@ -4846,6 +5091,26 @@ function h(tag, attrs, children) {
     return node;
 }
 
+function icon(paths) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "icon");
+    paths.forEach(function (d) {
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        svg.appendChild(path);
+    });
+    return svg;
+}
+
+function iconButton(attrs, key, paths) {
+    return keepSelection(h("button", Object.assign({ class: "btn icon-btn", type: "button", i18nTitle: key }, attrs), [
+        icon(paths),
+        h("span", { class: "icon-text", i18n: key })
+    ]));
+}
+
 function keepSelection(button) {
     button.addEventListener("mousedown", function (event) { event.preventDefault(); });
     return button;
@@ -4896,7 +5161,7 @@ function mountTools() {
     });
     const wipeMenu = keepSelection(h("button", { id: "reset-all", class: "btn menu-reset", type: "button", i18n: "ui.reset" }));
     wipeMenu.addEventListener("click", function () { resetAll(wipeMenu); });
-    const settingsBtn = keepSelection(h("button", { class: "btn", type: "button", i18n: "shell.settings" }));
+    const settingsBtn = keepSelection(h("button", { class: "btn wide-only", type: "button", i18n: "shell.settings" }));
     settingsBtn.addEventListener("click", function () {
         closeMore();
         toggleDrawer();
@@ -4952,8 +5217,8 @@ function mountTools() {
     stamp.addEventListener("change", updateFilenamePreview);
     finalBox.addEventListener("change", updateFilenamePreview);
 
-    const undoBtn = keepSelection(h("button", { id: "undo-btn", class: "btn", type: "button", i18n: "ui.undo" }));
-    const redoBtn = keepSelection(h("button", { id: "redo-btn", class: "btn", type: "button", i18n: "ui.redo" }));
+    const undoBtn = iconButton({ id: "undo-btn" }, "ui.undo", ["M9 14 4 9l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"]);
+    const redoBtn = iconButton({ id: "redo-btn" }, "ui.redo", ["m15 14 5-5-5-5", "M20 9H10a6 6 0 0 0 0 12h3"]);
     undoBtn.addEventListener("click", undo);
     redoBtn.addEventListener("click", redo);
 
@@ -4962,7 +5227,7 @@ function mountTools() {
     cvBtn.addEventListener("click", function () { armControl(cvBtn, function () { useTemplate("cv"); }); });
     letterBtn.addEventListener("click", function () { armControl(letterBtn, function () { useTemplate("letter"); }); });
 
-    const zoom = h("input", { id: "zoom", type: "range", min: "40", max: "130", value: "100", "aria-label": t("ui.zoom") });
+    const zoom = h("input", { id: "zoom", type: "range", min: "25", max: "130", value: "100", "aria-label": t("ui.zoom") });
     zoom.addEventListener("input", function () {
         setZoom(Number(zoom.value) / 100, true);
         updatePageGuides();
@@ -5006,9 +5271,15 @@ function mountTools() {
 
     const addLineBtn = keepSelection(h("button", { id: "add-line", class: "btn", type: "button", i18n: "ui.addLine" }));
     addLineBtn.addEventListener("click", addLine);
-    const duplicateBtn = keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.duplicate" }));
-    const deleteBtn = keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.delete" }));
+    const duplicateBtn = keepSelection(h("button", { id: "block-duplicate", class: "btn", type: "button", i18n: "ui.duplicate" }));
+    const deleteBtn = keepSelection(h("button", { id: "block-delete", class: "btn", type: "button", i18n: "ui.delete" }));
     const resetBtn = keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.resetStyle" }));
+    const upBtn = iconButton({ id: "block-up" }, "ui.moveUp", ["M12 19V5", "m6 11 6-6 6 6"]);
+    const downBtn = iconButton({ id: "block-down" }, "ui.moveDown", ["M12 5v14", "m6 13 6 6 6-6"]);
+    const columnBtn = iconButton({ id: "block-column" }, "ui.switchColumn", ["M7 8h13", "m16 4 4 4-4 4", "M17 16H4", "m8 12-4 4 4 4"]);
+    upBtn.addEventListener("click", function () { moveBlock(-1); });
+    downBtn.addEventListener("click", function () { moveBlock(1); });
+    columnBtn.addEventListener("click", switchColumn);
     duplicateBtn.addEventListener("click", duplicateBlock);
     deleteBtn.addEventListener("click", deleteBlock);
     resetBtn.addEventListener("click", resetStyle);
@@ -5048,12 +5319,27 @@ function mountTools() {
         h("option", { value: "lora", text: "Lora" })
     ]);
 
+    const aiOpen = keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.ai" }));
+    aiOpen.addEventListener("click", function () {
+        more.open = false;
+        ai.open = true;
+    });
     const more = document.createElement("details");
     more.className = "more-menu";
     const summary = document.createElement("summary");
     summary.className = "btn";
     summary.dataset.i18n = "ui.more";
-    more.append(summary, h("div", { class: "more-panel" }, [freshBtn, fillBtn, pasteBtn, importer, settingsBtn]));
+    more.append(summary, h("div", { class: "more-panel" }, [
+        freshBtn,
+        fillBtn,
+        pasteBtn,
+        importer,
+        settingsBtn,
+        h("div", { id: "more-extra", class: "more-extra" }, [aiOpen])
+    ]));
+    more.addEventListener("click", function (event) {
+        if (event.target.closest && event.target.closest(".btn") && !event.target.closest("summary")) more.open = false;
+    });
     const ai = document.createElement("details");
     ai.className = "ai-menu";
     const aiSummary = document.createElement("summary");
@@ -5085,19 +5371,19 @@ function mountTools() {
     if (zoomSlot) zoomSlot.appendChild(zoom);
     topbar.append(
         h("p", { id: "doc-title" }),
-        h("div", { class: "lang-switch" }, [nl, en]),
+        h("div", { class: "lang-switch", "data-more": "" }, [nl, en]),
         h("span", { id: "save-state", class: "save-state" }),
         h("div", { class: "spacer" }),
         undoBtn,
         redoBtn,
-        h("button", { type: "button", class: "btn saves-open", id: "saves-open", "aria-controls": "save-manager", "aria-expanded": "false" }, [
+        h("button", { type: "button", class: "btn saves-open", id: "saves-open", "data-more": "", "aria-controls": "save-manager", "aria-expanded": "false" }, [
             h("span", { i18n: "ui.saves" }),
             h("span", { class: "saves-count" })
         ]),
-        name,
+        h("label", { class: "name-field", "data-more": "" }, [h("span", { i18n: "ui.fileName" }), name]),
         ai,
         download,
-        keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.feedback", "data-feedback": "" })),
+        keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.feedback", "data-feedback": "", "data-more": "" })),
         more,
         file
     );
@@ -5111,6 +5397,9 @@ function mountTools() {
         h("span", { id: "block-size-value", class: "size-readout" }),
         h("input", { id: "photo-url", class: "photo-url", type: "text", hidden: "hidden", autocomplete: "off", spellcheck: "false", "data-i18n-placeholder": "photo.url" }),
         addLineBtn,
+        upBtn,
+        downBtn,
+        columnBtn,
         duplicateBtn,
         deleteBtn,
         resetBtn
@@ -5194,7 +5483,7 @@ function mountTools() {
         }
         item.color = blockColor.value;
         const node = document.querySelector('.block[data-id="' + item.id + '"]');
-        if (node) node.style.color = item.color;
+        if (node) paint(node, item);
         save();
     });
     blockColor.addEventListener("change", function () {
@@ -5242,6 +5531,7 @@ function mountTools() {
     });
     photoUrl.addEventListener("change", usePhotoUrl);
     mountSaves();
+    placeChrome();
 
     const blockSize = document.getElementById("block-size");
     blockSize.addEventListener("pointerdown", function () { photoWidthSnapped = false; });
@@ -5560,8 +5850,17 @@ function buildGuideDocument() {
 /* CC0-1.0 — https://creativecommons.org/publicdomain/zero/1.0/ */
 /* Which setup step is showing, and creating the document from that choice. */
 
+let setupScreen = "";
+
 function showSetupStep(step) {
     setupState.step = step < 1 ? 1 : step;
+    const view = document.getElementById("view-setup");
+    const screen = [setupState.step, setupState.step === 2 ? setupState.source : ""].join("/");
+    if (view) {
+        view.dataset.step = String(setupState.step);
+        if (screen !== setupScreen) view.scrollTop = 0;
+    }
+    setupScreen = screen;
     document.querySelectorAll(".setup-step").forEach(function (node) {
         node.hidden = Number(node.dataset.setupStep) !== setupState.step;
     });
@@ -5652,6 +5951,7 @@ function resetAll(button) {
     try {
         localStorage.removeItem(STORAGE_DOC);
         localStorage.removeItem(STORAGE_NAME);
+        localStorage.removeItem(STORAGE_TEMPLATE);
     } catch (error) { /* private mode */ }
     clearSaves();
     past = [];
@@ -5701,12 +6001,14 @@ function openFromText(text) {
     const theme = Object.assign({}, kind === "letter" ? letterTheme() : cvTheme(), activePalette());
     const raw = String(text || "");
     const previous = doc;
+    const entry = historyEntry();
     let built = null;
     try {
         if (raw.indexOf("@@@") >= 0) {
             doc = { version: 1, lang: lang, kind: kind, theme: theme, sidebar: [], main: [] };
             applyMarked(raw);
             doc.theme = theme;
+            past[past.length - 1] = entry;
         } else {
             const data = parseLoose(raw, kind);
             built = kind === "letter" ? buildLetterData(data) : buildCvData(data);
@@ -5717,11 +6019,11 @@ function openFromText(text) {
         doc = previous;
         throw error;
     }
-    currentSaveId = "";
     setupReturn = false;
     setPhase("studio");
     if (built) installDocument(built, false);
     else {
+        currentSaveId = "";
         applyTheme();
         render();
         save();
@@ -5745,13 +6047,11 @@ function chooseKind(kind) {
 
 function chooseSource(source) {
     if (source === "paste") {
-        askChrome(document.getElementById("chrome-gate"), function () {
-            setupState.source = "paste";
-            showSetupStep(2);
-            const box = document.getElementById("setup-paste");
-            if (box) box.focus();
-            syncRoute("push");
-        });
+        setupState.source = "paste";
+        showSetupStep(2);
+        const box = document.getElementById("setup-paste");
+        if (box) box.focus();
+        syncRoute("push");
         return;
     }
     setupState.source = source;
@@ -5797,7 +6097,7 @@ function generateDocument() {
     let next;
     if (setupState.source === "demo") next = kind === "letter" ? demoLetter() : demoCv();
     else if (setupState.source === "guided") next = buildGuideDocument();
-    else     if (setupState.source === "model") {
+    else if (setupState.source === "model") {
         try {
             openFromText(document.getElementById("setup-model-text").value);
             setupMessage("");
@@ -5810,7 +6110,8 @@ function generateDocument() {
     } else if (setupState.source === "paste") {
         const text = document.getElementById("setup-paste").value;
         const data = parseLoose(text, kind);
-        next = kind === "letter" ? buildLetterData(data) : buildCvData(data);
+        if (!text.trim()) next = kind === "letter" ? emptyLetter() : emptyCv();
+        else next = kind === "letter" ? buildLetterData(data) : buildCvData(data);
     } else next = kind === "letter" ? emptyLetter() : emptyCv();
     next.kind = kind;
     next.theme = Object.assign({}, kind === "letter" ? letterTheme() : cvTheme(), activePalette());
@@ -5863,9 +6164,30 @@ function narrowStudio() {
     return window.matchMedia("(max-width: 980px)").matches;
 }
 
+/* A phone. The page does not fit there, so the Edit pane reflows it. */
+function compactStudio() {
+    return window.matchMedia("(max-width: 720px)").matches;
+}
+
+function homePane() {
+    return compactStudio() ? "edit" : "page";
+}
+
+function reflowed() {
+    return compactStudio() && document.body.dataset.pane === "edit";
+}
+
+let editScroll = 0;
+
 function setStudioPane(name) {
-    const next = name === "library" || name === "settings" ? name : "page";
+    let next = name === "library" || name === "settings" || name === "edit" ? name : "page";
+    if (next === "edit" && !compactStudio()) next = "page";
+    const preview = document.getElementById("preview");
+    const before = document.body.dataset.pane;
+    if (before === "edit" && next !== "edit" && preview) editScroll = preview.scrollTop;
+    if (next === "page" && compactStudio()) clearFocus();
     document.body.dataset.pane = next;
+    if (preview && before !== next && compactStudio()) preview.scrollTop = next === "edit" ? editScroll : 0;
     document.querySelectorAll("#pane-switch [data-pane]").forEach(function (button) {
         const on = button.dataset.pane === next;
         button.classList.toggle("is-active", on);
@@ -5886,7 +6208,7 @@ function toggleDrawer(forceOpen) {
     if (!drawer) return;
     if (narrowStudio()) {
         const open = typeof forceOpen === "boolean" ? forceOpen : document.body.dataset.pane !== "settings";
-        setStudioPane(open ? "settings" : "page");
+        setStudioPane(open ? "settings" : homePane());
         return;
     }
     const open = typeof forceOpen === "boolean" ? forceOpen : !drawer.classList.contains("is-open");
@@ -5899,7 +6221,65 @@ function toggleDrawer(forceOpen) {
     });
 }
 
+function editFromPreview(id) {
+    setStudioPane("edit");
+    select(id);
+    const node = document.querySelector('.block[data-id="' + id + '"]');
+    if (node) node.scrollIntoView({ block: "center" });
+}
 
+/* On a narrow screen the header keeps undo, redo and the download. The rest
+   moves into More, and moves back when the window grows. */
+let chromeOrder = null;
+
+function placeChrome() {
+    const topbar = document.getElementById("topbar");
+    const extra = document.getElementById("more-extra");
+    if (!topbar || !extra) return;
+    if (!chromeOrder) chromeOrder = Array.from(topbar.children);
+    const narrow = narrowStudio();
+    if (narrow === (topbar.dataset.narrow === "1")) return;
+    topbar.dataset.narrow = narrow ? "1" : "";
+    if (narrow) topbar.querySelectorAll("[data-more]").forEach(function (node) { extra.appendChild(node); });
+    else chromeOrder.forEach(function (node) { topbar.appendChild(node); });
+}
+
+let wasCompact = false;
+
+function syncLayout() {
+    placeChrome();
+    const compact = compactStudio();
+    if (compact !== wasCompact) {
+        wasCompact = compact;
+        const pane = document.body.dataset.pane;
+        if (pane === "page" || pane === "edit") setStudioPane(homePane());
+    }
+}
+
+/* Keep the format bar above the keyboard. Some browsers shrink the page for
+   the keyboard, others lay it over the page. */
+function syncKeyboard() {
+    const view = window.visualViewport;
+    const covered = view && view.scale < 1.01 ? Math.max(0, window.innerHeight - view.height - view.offsetTop) : 0;
+    document.documentElement.style.setProperty("--keyboard", Math.round(covered) + "px");
+    revealField();
+}
+
+function revealField() {
+    const field = document.activeElement;
+    const bar = document.getElementById("floatbar");
+    const preview = document.getElementById("preview");
+    if (!compactStudio() || !field || !field.isContentEditable || !bar || bar.hidden || !preview) return;
+    const gap = field.getBoundingClientRect().bottom + 12 - bar.getBoundingClientRect().top;
+    if (gap > 0 && field.offsetHeight < 200) preview.scrollTop += gap;
+}
+
+function syncTyping() {
+    const field = document.activeElement;
+    const typing = !!(field && (field.isContentEditable || field.tagName === "TEXTAREA" || (field.tagName === "INPUT" && /^(text|email|search|tel|url)$/.test(field.type))));
+    document.body.classList.toggle("is-typing", typing);
+    if (typing) window.setTimeout(revealField, 250);
+}
 /* CC0-1.0 — https://creativecommons.org/publicdomain/zero/1.0/ */
 /* The step URLs and the back button. */
 
@@ -6226,20 +6606,34 @@ function bindSetup() {
 
 function bindStudio() {
     document.getElementById("preview").addEventListener("scroll", positionFloatbar, { passive: true });
+    let touching = false;
     document.addEventListener("pointerdown", function (event) {
+        touching = event.pointerType === "touch";
+        if (!touching) settleFocus(event);
+    }, true);
+    document.addEventListener("click", function (event) {
+        if (touching) settleFocus(event);
+    }, true);
+    function settleFocus(event) {
         if (document.body.dataset.phase !== "studio") return;
         const target = event.target;
         if (!target || !target.closest) return;
-        if (target.closest(".editable, #floatbar, .library-card, .topbar, .drawer, .crop-dialog, button, input, textarea, select, a, .drag-handle, .line-x")) return;
+        if (target.closest(".editable, #floatbar, .library-card, .topbar, .drawer, .crop-dialog, .save-manager, .feedback-dialog, .toast, button, input, textarea, select, a, .drag-handle, .line-x")) return;
         if (target.closest(".block")) {
             blurField();
             return;
         }
         clearFocus();
-    }, true);
+    }
+    document.addEventListener("focusin", syncTyping);
     document.addEventListener("focusout", function (event) {
         if (event.target && event.target.isContentEditable) snapArmed = false;
+        window.setTimeout(syncTyping, 60);
     });
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", syncKeyboard);
+        window.visualViewport.addEventListener("scroll", syncKeyboard);
+    }
     document.addEventListener("keydown", function (event) {
         if (event.key !== "Escape") return;
         if (closePhotoCrop()) {
@@ -6252,8 +6646,8 @@ function bindStudio() {
             event.stopPropagation();
             return;
         }
-        const menu = document.querySelector(".more-menu");
-        if (menu && menu.open) {
+        const menu = document.querySelector(".more-menu[open], .ai-menu[open]");
+        if (menu) {
             menu.open = false;
             event.preventDefault();
             return;
@@ -6270,7 +6664,7 @@ function bindStudio() {
             return;
         }
         if (narrowStudio() && document.body.dataset.pane === "settings") {
-            setStudioPane("page");
+            setStudioPane(homePane());
             event.preventDefault();
             return;
         }
@@ -6336,6 +6730,7 @@ function bindStudio() {
         applyRouteState(history.state);
     });
     window.addEventListener("resize", function () {
+        syncLayout();
         const drawer = document.getElementById("drawer");
         if (drawer && "inert" in drawer) {
             if (narrowStudio()) drawer.inert = document.body.dataset.pane !== "settings";
@@ -6358,7 +6753,8 @@ function boot() {
     mountTools();
     let fresh = true;
     let opened = false;
-    if (requestedTemplate()) {
+    const stashed = requestedTemplate() ? stashStoredDocument() : "";
+    if (requestedTemplate() && stashed !== "fail") {
         try { opened = openRequestedTemplate(); } catch (error) { opened = false; }
     }
     if (!opened) {
@@ -6375,6 +6771,7 @@ function boot() {
         if (!doc || doc.version !== 1 || !Array.isArray(doc.sidebar) || !Array.isArray(doc.main)) doc = emptyCv();
         normalize(doc);
         if (doc.lang === "en" || doc.lang === "nl") lang = doc.lang;
+        if (!fresh) restoreSaveLink();
         if (requested) {
             lang = requested;
             doc.lang = requested;
@@ -6392,7 +6789,8 @@ function boot() {
         try { storedName = localStorage.getItem(STORAGE_NAME) || ""; } catch (error) { storedName = ""; }
         const person = plainName().replace(/\s+/g, " ").trim();
         const follow = !person || person === t("ph.name") ? "" : person;
-        filenameCustom = !!(storedName && storedName !== follow);
+        const squeeze = function (value) { return value.replace(/\s+/g, ""); };
+        filenameCustom = !!(storedName && squeeze(storedName) !== squeeze(follow));
         name.value = filenameCustom ? storedName : follow;
     }
     applyLanguage();
@@ -6402,7 +6800,16 @@ function boot() {
     render();
     bindSetup();
     bindStudio();
-    setStudioPane("page");
+    syncLayout();
+    setStudioPane(homePane());
+    if (opened) {
+        past = [];
+        syncHistoryButtons();
+        save();
+        try { localStorage.setItem(STORAGE_TEMPLATE, localStorage.getItem(STORAGE_DOC) || ""); } catch (error) { /* ignore */ }
+    }
+    if (stashed === "kept") showToast(t("ui.savesStashed"), "ok");
+    if (stashed === "fail") showToast(t("ui.savesStashFail"), "error");
 }
 
 boot();

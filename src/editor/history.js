@@ -16,9 +16,18 @@ function normalize(data) {
     if (data.theme.font !== "merriweather" && data.theme.font !== "lora") data.theme.font = "roboto";
     data.lang = data.lang === "en" ? "en" : "nl";
     let max = 1;
-    data.sidebar.concat(data.main).forEach(function (item) {
+    const used = {};
+    const items = data.sidebar.concat(data.main);
+    items.forEach(function (item) {
         const n = Number(String(item.id || "").replace(/\D/g, ""));
         if (n > max) max = n;
+    });
+    items.forEach(function (item) {
+        if (!item.id || used[item.id]) {
+            max += 1;
+            item.id = "b" + max;
+        }
+        used[item.id] = true;
         item.fields = item.fields || {};
         item.color = item.color || "";
         item.background = item.background || "";
@@ -27,11 +36,22 @@ function normalize(data) {
     seq = max;
 }
 
-function snapshot() {
-    past.push(JSON.stringify(doc));
+/* An entry remembers which saved copy was open, so that undo never writes
+   one document over the saved copy of another. */
+function historyEntry(json) {
+    return { doc: json || JSON.stringify(doc), link: currentSaveId };
+}
+
+function pushHistory(json) {
+    past.push(historyEntry(json));
     if (past.length > 60) past.shift();
     future = [];
     syncHistoryButtons();
+}
+
+function snapshot() {
+    snapArmed = false;
+    pushHistory();
 }
 
 function rememberSnapshot() {
@@ -40,8 +60,10 @@ function rememberSnapshot() {
     snapArmed = true;
 }
 
-function restore(next) {
-    doc = next;
+function restore(entry) {
+    snapArmed = false;
+    doc = JSON.parse(entry.doc);
+    currentSaveId = entry.link;
     normalize(doc);
     lang = doc.lang;
     try { localStorage.setItem(STORAGE_LANG, lang); } catch (error) { /* keep going */ }
@@ -60,15 +82,15 @@ function syncHistoryButtons() {
 
 function undo() {
     if (!past.length) return;
-    future.push(JSON.stringify(doc));
-    restore(JSON.parse(past.pop()));
+    future.push(historyEntry());
+    restore(past.pop());
     syncHistoryButtons();
 }
 
 function redo() {
     if (!future.length) return;
-    past.push(JSON.stringify(doc));
-    restore(JSON.parse(future.pop()));
+    past.push(historyEntry());
+    restore(future.pop());
     syncHistoryButtons();
 }
 
@@ -97,12 +119,14 @@ function save() {
         localStorage.setItem(STORAGE_DOC, JSON.stringify(doc));
         documentLive = true;
         updateLinkedSave();
+        storeSaveLink();
         if (!saveOk || document.getElementById("save-state")) markSaved(true);
     } catch (error) {
         if (saveOk) markSaved(false);
     }
     updateFilenamePreview();
     refreshIdentity();
+    schedulePageGuides();
 }
 
 function syncFilenameFromPerson() {
@@ -143,11 +167,18 @@ function columnOf(id) {
     return "main";
 }
 
-function plainName() {
-    const found = doc.sidebar.concat(doc.main).find(function (item) { return item.type === "name"; });
-    if (!found) return "";
+function plainFieldText(html) {
     const holder = document.createElement("div");
-    holder.innerHTML = found.fields.html || "";
+    holder.innerHTML = String(html || "").replace(/<br\s*\/?>/gi, " ");
     return (holder.textContent || "").replace(/\s+/g, " ").trim();
+}
+
+function personName(data) {
+    const found = data.sidebar.concat(data.main).find(function (item) { return item.type === "name"; });
+    return found ? plainFieldText(found.fields && found.fields.html) : "";
+}
+
+function plainName() {
+    return personName(doc);
 }
 

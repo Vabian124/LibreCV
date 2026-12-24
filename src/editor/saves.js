@@ -21,11 +21,63 @@ function writeSaves(list) {
         localStorage.setItem(STORAGE_SAVES, JSON.stringify(list));
     } catch (error) {
         showToast(t("ui.saveFail"), "error");
+        return false;
     }
     const count = String(list.length || "");
     document.querySelectorAll(".saves-count").forEach(function (node) {
         node.textContent = count;
     });
+    return true;
+}
+
+function storeSaveLink() {
+    try {
+        if (currentSaveId) localStorage.setItem(STORAGE_LINK, currentSaveId);
+        else localStorage.removeItem(STORAGE_LINK);
+    } catch (error) { /* private mode */ }
+}
+
+function restoreSaveLink() {
+    let id = "";
+    try { id = localStorage.getItem(STORAGE_LINK) || ""; } catch (error) { id = ""; }
+    currentSaveId = id && readSaves().some(function (item) { return item.id === id; }) ? id : "";
+}
+
+function hasText(data) {
+    return data.sidebar.concat(data.main).some(function (item) {
+        const fields = item.fields || {};
+        if (item.type === "photo") return !!(fields.original || fields.url);
+        return ["html", "title", "body", "date", "org", "to", "subject", "items", "paragraphs"].some(function (key) {
+            return [].concat(fields[key] || []).some(function (value) { return plainFieldText(value); });
+        });
+    });
+}
+
+/* A template link replaces the open document. Put that document in Saves first.
+   "" means there was nothing to keep, "fail" means it could not be kept. */
+function stashStoredDocument() {
+    let raw = "";
+    let stored = null;
+    try {
+        raw = localStorage.getItem(STORAGE_DOC) || "";
+        if (!raw || raw === localStorage.getItem(STORAGE_TEMPLATE)) return "";
+        stored = JSON.parse(raw);
+    } catch (error) {
+        return "";
+    }
+    if (!stored || stored.version !== 1 || !Array.isArray(stored.sidebar) || !Array.isArray(stored.main) || !hasText(stored)) return "";
+    const list = readSaves();
+    if (list.some(function (item) { return JSON.stringify(item.doc) === raw; })) return "";
+    const kind = stored.kind === "letter" ? "letter" : "cv";
+    list.unshift({
+        id: newSaveId(),
+        name: personName(stored) || t(kind === "letter" ? "ui.savesKindLetter" : "ui.savesKindCv"),
+        kind: kind,
+        lang: stored.lang === "en" ? "en" : "nl",
+        updated: Date.now(),
+        doc: stored
+    });
+    return writeSaves(list) ? "kept" : "fail";
 }
 
 function saveTitle() {
@@ -71,17 +123,22 @@ function rememberSave(asCopy) {
         doc: JSON.parse(JSON.stringify(doc))
     };
     const index = list.findIndex(function (item) { return item.id === id; });
+    if (index < 0 && list.length >= SAVE_LIMIT) {
+        showToast(t("ui.savesFull").replace("{n}", String(SAVE_LIMIT)), "error");
+        return;
+    }
     if (index >= 0) list[index] = next;
     else list.unshift(next);
-    if (list.length > SAVE_LIMIT) list.length = SAVE_LIMIT;
-    writeSaves(list);
+    if (!writeSaves(list)) return;
     currentSaveId = id;
+    storeSaveLink();
     paintSaves();
     showStatus(t(asCopy ? "ui.savesCopied" : "ui.savesStored"));
 }
 
 function clearSaves() {
     currentSaveId = "";
+    storeSaveLink();
     try { localStorage.removeItem(STORAGE_SAVES); } catch (error) { /* private mode */ }
     writeSaves([]);
     paintSaves();
@@ -90,6 +147,7 @@ function clearSaves() {
 function forgetSave(id) {
     const list = readSaves().filter(function (item) { return item.id !== id; });
     if (currentSaveId === id) currentSaveId = "";
+    storeSaveLink();
     writeSaves(list);
     paintSaves();
 }
@@ -175,9 +233,12 @@ function duplicateSave(id) {
     copy.id = newSaveId();
     copy.updated = Date.now();
     const list = readSaves();
+    if (list.length >= SAVE_LIMIT) {
+        showToast(t("ui.savesFull").replace("{n}", String(SAVE_LIMIT)), "error");
+        return;
+    }
     list.unshift(copy);
-    if (list.length > SAVE_LIMIT) list.length = SAVE_LIMIT;
-    writeSaves(list);
+    if (!writeSaves(list)) return;
     paintSaves();
     showStatus(t("ui.savesStored"));
 }
@@ -205,14 +266,12 @@ async function downloadSaved(id, button) {
     const item = readSaves().find(function (entry) { return entry.id === id; });
     if (!item || saveSwap) return;
     const nameInput = document.getElementById("pdf-name");
-    const studio = document.getElementById("studio");
     const backup = {
         doc: JSON.parse(JSON.stringify(doc)),
         lang: lang,
         name: nameInput ? nameInput.value : "",
         custom: filenameCustom,
-        id: currentSaveId,
-        hidden: !!(studio && studio.hidden)
+        id: currentSaveId
     };
     saveSwap = true;
     if (button) {
@@ -225,24 +284,18 @@ async function downloadSaved(id, button) {
         lang = doc.lang === "en" ? "en" : "nl";
         if (nameInput) nameInput.value = item.name || "";
         render();
-        if (studio && studio.hidden) {
-            studio.hidden = false;
-            document.body.classList.add("pdf-offstage");
-        }
         await ensurePdfLibs();
         downloadBlob(await buildPdfBytes(), pdfFilename());
         showStatus(t("ui.downloaded").replace("{name}", pdfFilename()));
     } catch (error) {
         showError(t("ui.pdfError") + " " + (error && error.message ? error.message : ""));
     } finally {
-        document.body.classList.remove("pdf-offstage");
         doc = backup.doc;
         normalize(doc);
         lang = backup.lang;
         currentSaveId = backup.id;
         filenameCustom = backup.custom;
         if (nameInput) nameInput.value = backup.name;
-        if (studio && backup.hidden) studio.hidden = true;
         render();
         saveSwap = false;
         if (button) {

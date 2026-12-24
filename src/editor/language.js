@@ -99,9 +99,12 @@ function syncFaqSchema() {
 
 function setLanguage(next) {
     if (setupState.source === "guided") storeGuideStep();
+    const modelBox = document.getElementById("setup-model-text");
+    const untouched = !!(modelBox && setupState.source === "model" && modelBox.value === modelTemplate());
     lang = next === "en" ? "en" : "nl";
     doc.lang = lang;
     try { localStorage.setItem(STORAGE_LANG, lang); } catch (error) { /* ignore */ }
+    if (untouched) modelBox.value = modelTemplate();
     applyLanguage();
     render();
     save();

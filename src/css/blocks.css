@@ -114,8 +114,6 @@ body[data-phase="studio"] .is-spacer {
 
 .is-spacer.is-selected { outline-style: dashed; }
 
-body.pdf-exporting .block { opacity: 1 !important; outline: none !important; }
-
 .drag-handle, .line-x {
     position: absolute;
     z-index: 2;
@@ -124,25 +122,31 @@ body.pdf-exporting .block { opacity: 1 !important; outline: none !important; }
     line-height: 1;
 }
 
+/* The handle sits in the margin of the column, so it covers no text. */
 .drag-handle {
-    right: 2px;
-    top: 2px;
+    right: -20px;
+    top: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 28px;
+    width: 20px;
+    height: 26px;
     padding: 0;
     border-radius: 6px;
     font-size: 13px;
     letter-spacing: -0.12em;
     cursor: grab;
-    opacity: 0.92;
+    opacity: 0;
     touch-action: none;
     background: rgba(255, 255, 255, 0.94);
     color: #334155;
     box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
 }
+
+.block:hover > .drag-handle,
+.block:focus-within > .drag-handle,
+.block.is-selected > .drag-handle,
+.drag-handle:focus-visible { opacity: 1; }
 
 body.is-dragging,
 body.is-dragging .drag-handle,
@@ -152,16 +156,20 @@ body.is-dragging .library-card { cursor: grabbing; }
 
 .line-x {
     display: none;
-    position: static;
-    margin-left: 4px;
+    right: 0;
+    top: 0;
     width: 18px;
     height: 18px;
+    padding: 0;
     cursor: pointer;
     border-radius: 4px;
-    background: transparent;
+    background: rgba(255, 255, 255, 0.94);
+    color: #334155;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
 }
 
-.block.is-selected .line-x { display: inline-flex; align-items: center; justify-content: center; }
+.block.is-selected .line:hover .line-x,
+.block .line:focus-within .line-x { display: inline-flex; align-items: center; justify-content: center; }
 
 .editable { outline: none; border: 0; box-shadow: none; min-height: 1em; background: transparent; position: relative; }
 
@@ -284,9 +292,7 @@ body.is-dragging .library-card { cursor: grabbing; }
 
 .closing { margin: 10px 0 0; padding-left: 0; color: var(--block-color, var(--accent, #047857)); font-weight: 700; }
 
-.bullets li, .line { display: flex; align-items: flex-start; gap: 4px; }
-
-.bullets .editable, .line .editable { flex: 1; }
+.bullets li { display: list-item; list-style: disc; }
 
 .letterhead { margin-bottom: 8px; }
 
@@ -343,19 +349,16 @@ body.is-dragging .library-card { cursor: grabbing; }
 
 .sheet[data-kind="letter"] .main .paragraph { text-align: justify; hyphens: auto; }
 
-body.pdf-exporting .drag-handle,
-body.pdf-exporting .line-x,
-body.pdf-exporting .floatbar,
-body.pdf-exporting .column-hint,
-body.pdf-exporting .photo-edit { display: none !important; }
+.sheet-export .block,
+.sheet-export .is-spacer { outline: none !important; opacity: 1 !important; }
 
-body.pdf-exporting .block,
-body.pdf-exporting .is-spacer,
-body.pdf-exporting .editable:focus { outline: none !important; background-image: none; }
+.sheet-export .is-spacer { background: transparent !important; }
 
-body.pdf-exporting .is-spacer { background: transparent !important; }
+.sheet-export .editable.is-blank::before { content: none !important; }
 
-body.pdf-exporting .editable.is-blank::before { content: none !important; }
+.sheet-export .bullets li { position: relative; list-style: none; }
+
+.bullet-dot { position: absolute; left: -11px; top: 0; }
 
 .column-hint {
     margin: 8px 0;

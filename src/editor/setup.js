@@ -1,8 +1,17 @@
 /* CC0-1.0 — https://creativecommons.org/publicdomain/zero/1.0/ */
 /* Which setup step is showing, and creating the document from that choice. */
 
+let setupScreen = "";
+
 function showSetupStep(step) {
     setupState.step = step < 1 ? 1 : step;
+    const view = document.getElementById("view-setup");
+    const screen = [setupState.step, setupState.step === 2 ? setupState.source : ""].join("/");
+    if (view) {
+        view.dataset.step = String(setupState.step);
+        if (screen !== setupScreen) view.scrollTop = 0;
+    }
+    setupScreen = screen;
     document.querySelectorAll(".setup-step").forEach(function (node) {
         node.hidden = Number(node.dataset.setupStep) !== setupState.step;
     });
@@ -93,6 +102,7 @@ function resetAll(button) {
     try {
         localStorage.removeItem(STORAGE_DOC);
         localStorage.removeItem(STORAGE_NAME);
+        localStorage.removeItem(STORAGE_TEMPLATE);
     } catch (error) { /* private mode */ }
     clearSaves();
     past = [];
@@ -142,12 +152,14 @@ function openFromText(text) {
     const theme = Object.assign({}, kind === "letter" ? letterTheme() : cvTheme(), activePalette());
     const raw = String(text || "");
     const previous = doc;
+    const entry = historyEntry();
     let built = null;
     try {
         if (raw.indexOf("@@@") >= 0) {
             doc = { version: 1, lang: lang, kind: kind, theme: theme, sidebar: [], main: [] };
             applyMarked(raw);
             doc.theme = theme;
+            past[past.length - 1] = entry;
         } else {
             const data = parseLoose(raw, kind);
             built = kind === "letter" ? buildLetterData(data) : buildCvData(data);
@@ -158,11 +170,11 @@ function openFromText(text) {
         doc = previous;
         throw error;
     }
-    currentSaveId = "";
     setupReturn = false;
     setPhase("studio");
     if (built) installDocument(built, false);
     else {
+        currentSaveId = "";
         applyTheme();
         render();
         save();
@@ -186,13 +198,11 @@ function chooseKind(kind) {
 
 function chooseSource(source) {
     if (source === "paste") {
-        askChrome(document.getElementById("chrome-gate"), function () {
-            setupState.source = "paste";
-            showSetupStep(2);
-            const box = document.getElementById("setup-paste");
-            if (box) box.focus();
-            syncRoute("push");
-        });
+        setupState.source = "paste";
+        showSetupStep(2);
+        const box = document.getElementById("setup-paste");
+        if (box) box.focus();
+        syncRoute("push");
         return;
     }
     setupState.source = source;
@@ -238,7 +248,7 @@ function generateDocument() {
     let next;
     if (setupState.source === "demo") next = kind === "letter" ? demoLetter() : demoCv();
     else if (setupState.source === "guided") next = buildGuideDocument();
-    else     if (setupState.source === "model") {
+    else if (setupState.source === "model") {
         try {
             openFromText(document.getElementById("setup-model-text").value);
             setupMessage("");
@@ -251,7 +261,8 @@ function generateDocument() {
     } else if (setupState.source === "paste") {
         const text = document.getElementById("setup-paste").value;
         const data = parseLoose(text, kind);
-        next = kind === "letter" ? buildLetterData(data) : buildCvData(data);
+        if (!text.trim()) next = kind === "letter" ? emptyLetter() : emptyCv();
+        else next = kind === "letter" ? buildLetterData(data) : buildCvData(data);
     } else next = kind === "letter" ? emptyLetter() : emptyCv();
     next.kind = kind;
     next.theme = Object.assign({}, kind === "letter" ? letterTheme() : cvTheme(), activePalette());

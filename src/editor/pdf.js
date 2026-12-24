@@ -100,17 +100,98 @@ function getFontConfig() {
     return fontConfigPromise;
 }
 
+/* A copy of the page at its real A4 size, outside the screen. The editor can
+   be zoomed, reflowed for a phone, or on another pane while this is measured
+   or printed. */
+function detachedSheet(className) {
+    const copy = document.getElementById("sheet").cloneNode(true);
+    copy.removeAttribute("id");
+    copy.querySelectorAll("[id]").forEach(function (node) { node.removeAttribute("id"); });
+    copy.querySelectorAll(".drag-handle, .line-x, .photo-edit, .column-hint").forEach(function (node) { node.remove(); });
+    copy.querySelectorAll(".is-selected").forEach(function (node) { node.classList.remove("is-selected"); });
+    copy.querySelectorAll("[contenteditable]").forEach(function (node) { node.removeAttribute("contenteditable"); });
+    copy.classList.add(className);
+    const host = document.createElement("div");
+    host.className = "sheet-host";
+    host.setAttribute("aria-hidden", "true");
+    host.appendChild(copy);
+    document.body.appendChild(host);
+    return copy;
+}
+
+/* Keeps a block whole when a page ends inside it: it moves to the next page,
+   below a small margin, and takes the heading above it along. Returns the
+   number of pages and makes the columns fill the last one. */
+function layPages(copy) {
+    const page = copy.offsetWidth * (297 / 210);
+    const top = copy.getBoundingClientRect().top;
+    const isHeading = function (node) { return node.matches(".heading") || !!node.querySelector(".heading"); };
+    copy.querySelectorAll(".col").forEach(function (column) {
+        const blocks = Array.from(column.querySelectorAll(":scope > .block"));
+        const pushed = new Set();
+        for (let i = 0; i < blocks.length; i++) {
+            const box = blocks[i].getBoundingClientRect();
+            const end = (Math.floor((box.top - top) / page) + 1) * page;
+            const flush = box.top - top - (end - page);
+            const crosses = box.bottom - top > end - 12 && box.height < page / 2;
+            if (!crosses && !(end > page * 1.5 && flush < 24)) continue;
+            const above = crosses && i > 0 && isHeading(blocks[i - 1]) ? i - 1 : i;
+            if (pushed.has(above)) continue;
+            pushed.add(above);
+            const node = blocks[above];
+            const target = (crosses ? end : end - page) + 28;
+            /* Twice: the first round can disappear in a collapsed margin. */
+            for (let round = 0; round < 2; round++) {
+                const short = target - (node.getBoundingClientRect().top - top);
+                const margin = parseFloat(getComputedStyle(node).marginTop) || 0;
+                node.style.marginTop = Math.ceil(margin + short) + "px";
+            }
+            i = above;
+        }
+    });
+    const pages = Math.max(1, Math.ceil((copy.scrollHeight - 1) / page));
+    if (pages > 1) copy.style.minHeight = Math.floor(pages * page) + "px";
+    return pages;
+}
+
+/* The PDF library ignores text-transform and puts list markers too far out,
+   so capitals and bullets are written into the copy. */
+function writeStyledText(copy) {
+    const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(function (node) {
+        if (getComputedStyle(node.parentElement).textTransform === "uppercase") {
+            node.data = node.data.toLocaleUpperCase(doc.lang);
+        }
+    });
+    copy.querySelectorAll(".bullets li").forEach(function (item) {
+        const dot = document.createElement("span");
+        dot.className = "bullet-dot";
+        dot.textContent = "\u2022";
+        item.insertBefore(dot, item.firstChild);
+    });
+}
+
+function paintedDrawing(img) {
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth || 240;
+    canvas.height = img.naturalHeight || 320;
+    try {
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL("image/png");
+    } catch (error) {
+        return img.getAttribute("src");
+    }
+}
+
 async function buildPdfBytes() {
     if (!window.dompdf || typeof dompdf.renderToBytes !== "function" || !window.PDFLib) {
         throw new Error(t("ui.libError"));
     }
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    const previousScale = stageScale;
-    applyStageScale(1);
-    document.body.classList.add("pdf-exporting");
-    const stamped = [];
-    document.querySelectorAll("#sheet .skill, #sheet .intro, #sheet .heading").forEach(function (node) {
-        stamped.push([node, node.getAttribute("style")]);
+    const sheet = detachedSheet("sheet-export");
+    const host = sheet.parentElement;
+    sheet.querySelectorAll(".skill, .intro, .heading").forEach(function (node) {
         const computed = getComputedStyle(node);
         if (node.classList.contains("skill") || node.classList.contains("intro")) {
             node.style.backgroundColor = computed.backgroundColor;
@@ -124,20 +205,15 @@ async function buildPdfBytes() {
             node.style.borderBottomColor = computed.borderBottomColor;
         }
     });
-    const photoSources = [];
-    document.querySelectorAll("#sheet .photo-frame img").forEach(function (img) {
-        const src = img.getAttribute("src") || "";
-        if (src.indexOf("data:image/svg") !== 0) return;
-        const canvas = document.createElement("canvas");
-        canvas.width = img.naturalWidth || 240;
-        canvas.height = img.naturalHeight || 320;
-        try {
-            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-            photoSources.push([img, src]);
-            img.setAttribute("src", canvas.toDataURL("image/png"));
-        } catch (error) { /* keep the drawing */ }
-    });
     try {
+        const images = Array.from(sheet.querySelectorAll(".photo-frame img"));
+        await Promise.all(images.map(function (img) {
+            return img.decode ? img.decode().catch(function () { /* a broken picture stays out */ }) : null;
+        }));
+        images.forEach(function (img) {
+            const src = img.getAttribute("src") || "";
+            if (src.indexOf("data:image/svg") === 0) img.setAttribute("src", paintedDrawing(img));
+        });
         const family = fontChoice().family;
         await document.fonts.load("16px " + family);
         await document.fonts.load("700 16px " + family);
@@ -145,7 +221,9 @@ async function buildPdfBytes() {
         await new Promise(function (resolve) {
             requestAnimationFrame(function () { requestAnimationFrame(resolve); });
         });
-        const rendered = await dompdf.renderToBytes(document.getElementById("sheet"), {
+        writeStyledText(sheet);
+        layPages(sheet);
+        const rendered = await dompdf.renderToBytes(sheet, {
             format: "a4",
             pagination: true,
             pageConfig: {
@@ -172,25 +250,13 @@ async function buildPdfBytes() {
         });
         return await pdf.save();
     } finally {
-        stamped.forEach(function (pair) {
-            if (pair[1] === null) pair[0].removeAttribute("style");
-            else pair[0].setAttribute("style", pair[1]);
-        });
-        photoSources.forEach(function (pair) { pair[0].setAttribute("src", pair[1]); });
-        applyStageScale(previousScale);
-        document.body.classList.remove("pdf-exporting");
+        host.remove();
     }
-}
-
-function plainFieldText(html) {
-    const holder = document.createElement("div");
-    holder.innerHTML = html || "";
-    return (holder.textContent || "").replace(/\s+/g, " ").trim();
 }
 
 function downloadWarnings() {
     const known = {};
-    ["name", "role", "text", "heading", "label", "title", "date", "org", "to", "subject"].forEach(function (key) {
+    ["name", "role", "text"].forEach(function (key) {
         known[t("ph." + key)] = true;
     });
     let placeholders = 0;
@@ -224,6 +290,7 @@ async function downloadPdf(force) {
         }
     }
     const button = document.getElementById("download");
+    if (button.disabled) return;
     button.disabled = true;
     button.textContent = t("ui.working");
     showError("");

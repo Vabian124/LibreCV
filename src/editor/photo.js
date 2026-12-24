@@ -33,8 +33,11 @@ function downscaleImage(image, max) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.9);
+    const pen = canvas.getContext("2d");
+    pen.fillStyle = "#fff";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.88);
 }
 
 function aspectNumber(value) {
@@ -64,6 +67,7 @@ function closePhotoCrop() {
         cropper.destroy();
         cropper = null;
     }
+    photoDraft = null;
     dialog.hidden = true;
     const back = photoReturnFocus;
     photoReturnFocus = null;
@@ -148,9 +152,9 @@ function ensurePdfLibs() {
     if (window.dompdf && window.PDFLib && typeof FONT_DATA !== "undefined") return Promise.resolve();
     if (!pdfLibsPromise) {
         pdfLibsPromise = Promise.all([
-            loadAsset("vendor/dompdf.min.js", "js"),
-            loadAsset("vendor/pdf-lib.min.js", "js"),
-            loadAsset("vendor/fonts.js", "js")
+            loadAsset("/vendor/dompdf.min.js", "js"),
+            loadAsset("/vendor/pdf-lib.min.js", "js"),
+            loadAsset("/vendor/fonts.js", "js")
         ]).catch(function (error) {
             pdfLibsPromise = null;
             throw error;
@@ -163,13 +167,13 @@ function ensureCropper() {
     if (!document.querySelector('link[data-cropper]')) {
         const link = document.createElement("link");
         link.rel = "stylesheet";
-        link.href = "vendor/cropper.min.css";
+        link.href = "/vendor/cropper.min.css";
         link.setAttribute("data-cropper", "1");
         document.head.appendChild(link);
     }
     if (typeof Cropper !== "undefined") return Promise.resolve();
     if (!cropperPromise) {
-        cropperPromise = loadAsset("vendor/cropper.min.js", "js").catch(function (error) {
+        cropperPromise = loadAsset("/vendor/cropper.min.js", "js").catch(function (error) {
             cropperPromise = null;
             throw error;
         });
@@ -181,6 +185,7 @@ function openPhotoCrop(id) {
     ensureCropper().then(function () {
         openPhotoCropNow(id);
     }).catch(function () {
+        photoDraft = null;
         showError(t("photo.fail"));
     });
 }
@@ -188,7 +193,8 @@ function openPhotoCrop(id) {
 function openPhotoCropNow(id) {
     const item = findBlock(id);
     if (!item) return;
-    const src = item.fields.original || item.fields.src;
+    const draft = photoDraft && photoDraft.id === id ? photoDraft.original : "";
+    const src = draft || item.fields.original || item.fields.src;
     if (!src) {
         pickPhoto(id);
         return;
@@ -204,7 +210,7 @@ function openPhotoCropNow(id) {
         cropper.destroy();
         cropper = null;
     }
-    photoReturnFocus = document.activeElement;
+    if (dialog.hidden) photoReturnFocus = document.activeElement;
     dialog.hidden = false;
     paintPhotoWidth(item);
     markCropAspect(aspectNumber(item.fields.aspect));
@@ -244,6 +250,10 @@ function applyPhotoCrop() {
     const canvas = cropper.getCroppedCanvas({ maxWidth: 900, maxHeight: 1200, fillColor: "#fff", imageSmoothingQuality: "high" });
     if (!canvas) return;
     snapshot();
+    if (photoDraft && photoDraft.id === item.id) {
+        item.fields.original = photoDraft.original;
+        item.fields.url = "";
+    }
     item.fields.src = canvas.toDataURL("image/jpeg", 0.86);
     item.fields.aspect = aspectName(cropRatio);
     closePhotoCrop();
@@ -258,11 +268,7 @@ function readPhotoFile(file) {
         loadImage(String(reader.result || "")).then(function (image) {
             const item = findBlock(photoTargetId);
             if (!item) return;
-            snapshot();
-            item.fields.original = downscaleImage(image, 1600);
-            item.fields.url = "";
-            render();
-            save();
+            photoDraft = { id: item.id, original: downscaleImage(image, 1400) };
             openPhotoCrop(item.id);
         }).catch(function () { showError(t("photo.fail")); });
     };
@@ -276,7 +282,7 @@ function rememberPhotoAddress(item, address) {
 
 function storePhotoImage(item, dataUrl, address) {
     return loadImage(dataUrl).then(function (image) {
-        const stored = downscaleImage(image, 1600);
+        const stored = downscaleImage(image, 1400);
         snapshot();
         item.fields.original = stored;
         item.fields.src = stored;

@@ -108,7 +108,7 @@
     function uiLang() {
         var query = new URLSearchParams(window.location.search).get("lang");
         if (document.body.hasAttribute("data-feedback-open") && (query === "nl" || query === "en")) return query;
-        return document.documentElement.lang === "nl" ? "nl" : "en";
+        return document.documentElement.lang.indexOf("nl") === 0 ? "nl" : "en";
     }
 
     function copy() {

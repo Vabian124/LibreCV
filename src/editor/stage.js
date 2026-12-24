@@ -125,7 +125,9 @@ function syncLibraryHint() {
     if (!note) return;
     const item = selectedBlock();
     const lines = item && (item.type === "list" || item.type === "timeline" || item.type === "closing");
-    const hint = narrowStudio() ? t("ui.dragHintTouch") : t("ui.dragHint");
+    let hint = t("ui.dragHint");
+    if (compactStudio()) hint = t("ui.dragHintTap");
+    else if (narrowStudio()) hint = t("ui.dragHintTouch");
     note.textContent = lines ? t("shell.addItem") + " " + t("ui.hint") : hint;
 }
 
@@ -133,6 +135,11 @@ function positionFloatbar() {
     const bar = document.getElementById("floatbar");
     const node = selectedId && document.querySelector('.block[data-id="' + selectedId + '"]');
     if (!bar || bar.hidden || !node) return;
+    if (compactStudio()) {
+        bar.style.left = "";
+        bar.style.top = "";
+        return;
+    }
     const rect = node.getBoundingClientRect();
     const width = bar.offsetWidth || 280;
     let left = rect.left + rect.width / 2 - width / 2;
@@ -158,12 +165,12 @@ function updatePageGuides() {
     const guides = document.getElementById("guides");
     const status = document.getElementById("page-status");
     if (!sheet || !guides) return;
-    const width = sheet.offsetWidth;
-    if (!width) return;
-    const pagePx = width * (297 / 210);
-    const pages = Math.max(1, Math.ceil((sheet.scrollHeight - 1) / pagePx));
+    const size = pageSize();
+    if (!size.width) return;
+    const pagePx = size.width * (297 / 210);
+    const pages = pageCount();
     guides.replaceChildren();
-    for (let index = 1; index < pages; index++) {
+    for (let index = 1; index < pages && index * pagePx < size.height; index++) {
         const line = document.createElement("div");
         line.className = "page-break";
         line.style.top = (index * pagePx) + "px";
@@ -183,11 +190,34 @@ function updatePageGuides() {
     applyStageScale(stageScale);
 }
 
-function pageCount() {
+/* The page at A4 width. When the sheet on screen is reflowed or on a hidden
+   pane, a copy outside the screen is measured instead. */
+function pageSize() {
     const sheet = document.getElementById("sheet");
-    if (!sheet || !sheet.offsetWidth) return 1;
-    const pagePx = sheet.offsetWidth * (297 / 210);
-    return Math.max(1, Math.ceil((sheet.scrollHeight - 1) / pagePx));
+    if (!sheet || document.body.dataset.phase !== "studio") return { width: 0, height: 0 };
+    if (!reflowed() && sheet.offsetWidth) return { width: sheet.offsetWidth, height: sheet.scrollHeight };
+    const copy = detachedSheet("sheet-probe");
+    const size = { width: copy.offsetWidth, height: copy.scrollHeight };
+    copy.parentElement.remove();
+    return size;
+}
+
+function countPages(size) {
+    if (!size.width) return 1;
+    return Math.max(1, Math.ceil((size.height - 1) / (size.width * (297 / 210))));
+}
+
+function pageCount() {
+    if (document.body.dataset.phase !== "studio" || countPages(pageSize()) < 2) return 1;
+    const copy = detachedSheet("sheet-probe");
+    const pages = layPages(copy);
+    copy.parentElement.remove();
+    return pages;
+}
+
+function schedulePageGuides() {
+    window.clearTimeout(guideTimer);
+    guideTimer = window.setTimeout(updatePageGuides, 200);
 }
 
 function previewFitScale() {
@@ -198,12 +228,12 @@ function previewFitScale() {
     const pad = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
     const available = preview.clientWidth - pad - 8;
     if (!available) return 1;
-    return Math.max(0.4, Math.min(1, available / sheet.offsetWidth));
+    return Math.max(0.25, Math.min(1, available / sheet.offsetWidth));
 }
 
 function setZoom(scale, touched) {
     zoomTouched = !!touched;
-    const next = Math.max(0.4, Math.min(1.3, scale || 1));
+    const next = Math.max(0.25, Math.min(1.3, scale || 1));
     const zoom = document.getElementById("zoom");
     const pct = Math.round(next * 100);
     if (zoom) zoom.value = String(pct);
@@ -219,7 +249,7 @@ function fitStage(retry) {
         if (!retry) requestAnimationFrame(function () { fitStage(true); });
         return;
     }
-    setZoom(previewFitScale(), false);
+    if (!reflowed()) setZoom(previewFitScale(), false);
     updatePageGuides();
 }
 
@@ -229,6 +259,12 @@ function applyStageScale(scale) {
     const inner = document.getElementById("stage-scale");
     const sheet = document.getElementById("sheet");
     if (!stage || !inner || !sheet) return;
+    if (reflowed()) {
+        inner.style.transform = "";
+        stage.style.width = "";
+        stage.style.height = "";
+        return;
+    }
     inner.style.transform = stageScale === 1 ? "" : "scale(" + stageScale + ")";
     const width = sheet.offsetWidth;
     const height = sheet.offsetHeight;
@@ -252,7 +288,9 @@ function useTemplate(kind) {
 function addBlock(type) {
     snapshot();
     const item = createBlock(type);
-    doc[addTarget].push(item);
+    const list = doc[addTarget];
+    const after = list.findIndex(function (entry) { return entry.id === selectedId; });
+    list.splice(after < 0 ? list.length : after + 1, 0, item);
     selectedId = item.id;
     render();
     save();
@@ -279,6 +317,21 @@ function moveBlock(delta) {
     node.tabIndex = -1;
     node.focus();
     node.scrollIntoView({ block: "nearest" });
+}
+
+/* Move the block to the other column, for a screen where dragging is awkward. */
+function switchColumn() {
+    const item = selectedBlock();
+    if (!item) return;
+    const from = columnOf(item.id);
+    const to = from === "sidebar" ? "main" : "sidebar";
+    snapshot();
+    doc[from] = doc[from].filter(function (entry) { return entry.id !== item.id; });
+    doc[to].push(item);
+    render();
+    save();
+    const node = document.querySelector('.block[data-id="' + item.id + '"]');
+    if (node) node.scrollIntoView({ block: "center" });
 }
 
 function duplicateBlock() {
@@ -321,6 +374,7 @@ function addLine() {
     else item.fields.items.push("");
     render();
     save();
+    focusLine(item.id, (item.fields.items || item.fields.paragraphs).length - 1);
 }
 
 function stripSpans(fields) {

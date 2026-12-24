@@ -8,7 +8,7 @@ LibreCV is a visual editor. You design a page with blocks. It is not a markdown 
 
 - [Open LibreCV](https://librecv.org/): build a CV or a motivation letter in the browser
 - A step-by-step guide, a blank page, pasted text, demo data, or an AI template
-- Pasted text uses Chrome's on-device model. Another browser warns first. Sorting text into blocks still works without that model
+- Pasted text is sorted into blocks in any browser. Chrome's on-device model is optional, and another browser warns first
 - The AI template is copied on this device. The text is not sent to a LibreCV server. The template keeps a photo frame in the sidebar, with its shape, and leaves the picture file out. An https address on that frame can load the picture
 - Use your own AI is a button in the editor's top bar. Get text copies a template. The person pastes that into their own AI. An old CV and the job are optional. The answer should be one code block. Paste text puts it back on the page
 - Download a PDF whose text can be selected. That PDF can be opened in the editor again. Saves, in the header, keeps more than one CV or letter in this browser. Reset clears them. Nothing is uploaded

@@ -35,8 +35,8 @@ function looksLikeDate(line) {
 
 function buildCvData(data) {
     const next = { version: 1, lang: lang, kind: "cv", theme: doc.theme, sidebar: [], main: [] };
-    next.sidebar.push(block("name", { html: textToHtml(data.name || t("ph.name")) }));
-    next.sidebar.push(block("role", { html: textToHtml(data.role || t("ph.role")) }));
+    next.sidebar.push(block("name", { html: textToHtml(data.name) }));
+    next.sidebar.push(block("role", { html: textToHtml(data.role) }));
     const contacts = [
         ["city", data.city],
         ["phone", data.phone],
@@ -79,8 +79,8 @@ function buildCvData(data) {
 
 function buildLetterData(data) {
     const next = { version: 1, lang: lang, kind: "letter", theme: doc.theme, sidebar: [], main: [] };
-    next.sidebar.push(block("name", { html: textToHtml(data.name || t("ph.name")) }));
-    next.sidebar.push(block("role", { html: textToHtml(data.role || t("ph.role")) }));
+    next.sidebar.push(block("name", { html: textToHtml(data.name) }));
+    next.sidebar.push(block("role", { html: textToHtml(data.role) }));
     const contacts = [["city", data.city], ["phone", data.phone], ["email", data.email]].filter(function (row) { return row[1]; });
     if (contacts.length) {
         next.sidebar.push(barHeading("doc.contact"));
@@ -237,6 +237,7 @@ function parseLoose(text, kind) {
 function installDocument(next, keepTheme) {
     if (keepTheme && doc) next.theme = doc.theme;
     snapshot();
+    if (!keepTheme) currentSaveId = "";
     doc = next;
     normalize(doc);
     selectedId = null;

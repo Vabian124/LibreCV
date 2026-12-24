@@ -16,7 +16,7 @@
         if (pending) return;
         pending = true;
         var script = document.createElement("script");
-        script.src = "/feedback/form.js?v=2";
+        script.src = "/feedback/form.js?v=3";
         script.onload = function () {
             pending = false;
             show();

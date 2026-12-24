@@ -94,71 +94,56 @@ function showGhost(text, x, y) {
     ghost.style.top = (y + 16) + "px";
 }
 
+/* The block stays where it is until the pointer is released. Moving it earlier
+   ends the pointer capture, and then the release never arrives. */
 function bindDrag(handle, blockEl) {
     handle.addEventListener("pointerdown", function (event) {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || activeDragCancel) return;
         event.preventDefault();
         event.stopPropagation();
-        const originParent = blockEl.parentElement;
-        const originNext = blockEl.nextSibling;
-        let cancelled = false;
+        const pointerId = event.pointerId;
+        const item = findBlock(blockEl.dataset.id);
+        let spot = null;
         blockEl.classList.add("is-dragging");
-        blockEl.style.pointerEvents = "none";
         document.body.classList.add("is-dragging");
         const bar = document.getElementById("floatbar");
         if (bar) bar.hidden = true;
         ensureDragChrome();
         function finish(commit) {
             activeDragCancel = null;
-            handle.removeEventListener("pointermove", move);
-            handle.removeEventListener("pointerup", up);
-            handle.removeEventListener("pointercancel", up);
+            window.removeEventListener("pointermove", move, true);
+            window.removeEventListener("pointerup", up, true);
+            window.removeEventListener("pointercancel", stop, true);
             blockEl.classList.remove("is-dragging");
-            blockEl.style.pointerEvents = "";
             clearDrop();
-            function showBar() {
-                updateInspector();
-                positionFloatbar();
-            }
-            if (!commit || cancelled) {
-                if (originParent) originParent.insertBefore(blockEl, originNext);
-                showBar();
+            const before = spot && spot.before;
+            const stays = !spot || before === blockEl || (blockEl.parentElement === spot.column && blockEl.nextElementSibling === before);
+            if (!commit || stays) {
+                select(blockEl.dataset.id);
                 return;
             }
-            const from = columnOf(blockEl.dataset.id);
             const previous = JSON.stringify(doc);
+            spot.column.insertBefore(blockEl, before);
             syncColumnsFromDom();
-            if (JSON.stringify(doc) === previous) {
-                showBar();
-                return;
-            }
-            past.push(previous);
-            if (past.length > 60) past.shift();
-            future = [];
-            syncHistoryButtons();
+            pushHistory(previous);
+            selectedId = blockEl.dataset.id;
+            render();
             save();
-            if (columnOf(blockEl.dataset.id) !== from) render();
-            else showBar();
         }
         function move(moveEvent) {
+            if (moveEvent.pointerId !== pointerId) return;
             nudgeScroll(moveEvent.clientX, moveEvent.clientY);
-            const spot = dropTarget(moveEvent.clientX, moveEvent.clientY, blockEl);
+            spot = dropTarget(moveEvent.clientX, moveEvent.clientY, blockEl);
             paintDrop(spot);
-            if (!spot) return;
-            const before = spot.before && spot.before.parentElement === spot.column ? spot.before : null;
-            if (blockEl.parentElement !== spot.column || blockEl.nextSibling !== before) {
-                spot.column.insertBefore(blockEl, before);
-            }
+            if (item) showGhost(t("type." + item.type), moveEvent.clientX, moveEvent.clientY);
         }
-        function up() { finish(true); }
-        activeDragCancel = function () {
-            cancelled = true;
-            finish(false);
-        };
-        handle.addEventListener("pointermove", move);
-        handle.addEventListener("pointerup", up);
-        handle.addEventListener("pointercancel", up);
-        try { handle.setPointerCapture(event.pointerId); } catch (error) { /* synthetic events */ }
+        function up(upEvent) { if (upEvent.pointerId === pointerId) finish(true); }
+        function stop(stopEvent) { if (stopEvent.pointerId === pointerId) finish(false); }
+        activeDragCancel = function () { finish(false); };
+        window.addEventListener("pointermove", move, true);
+        window.addEventListener("pointerup", up, true);
+        window.addEventListener("pointercancel", stop, true);
+        try { handle.setPointerCapture(pointerId); } catch (error) { /* synthetic events */ }
     });
 }
 
@@ -167,6 +152,11 @@ function bindLibraryCard(button, type) {
     let dragging = false;
     let pointerId = null;
     let fromGrip = false;
+    /* The click that follows a drag comes right after it, or not at all. */
+    function suppressNextClick() {
+        button.dataset.suppressClick = "1";
+        window.setTimeout(function () { button.dataset.suppressClick = ""; }, 60);
+    }
     button.addEventListener("pointerdown", function (event) {
         if (event.button !== 0) return;
         fromGrip = !!(event.target.closest && event.target.closest(".library-grip"));
@@ -184,7 +174,7 @@ function bindLibraryCard(button, type) {
             if (dx * dx + dy * dy < 36) return;
             dragging = true;
             try { button.setPointerCapture(pointerId); } catch (error) { /* already gone */ }
-            if (narrowStudio()) setStudioPane("page");
+            if (narrowStudio()) setStudioPane(homePane());
             document.body.classList.add("is-dragging");
             const bar = document.getElementById("floatbar");
             if (bar) bar.hidden = true;
@@ -193,7 +183,7 @@ function bindLibraryCard(button, type) {
                 dragging = false;
                 start = null;
                 fromGrip = false;
-                button.dataset.suppressClick = "1";
+                suppressNextClick();
                 try { button.releasePointerCapture(pointerId); } catch (error) { /* not captured */ }
                 clearDrop();
                 updateInspector();
@@ -207,14 +197,13 @@ function bindLibraryCard(button, type) {
     function end(event) {
         if (!start || event.pointerId !== pointerId) return;
         const dropped = dragging;
-        const gripTap = fromGrip;
         const spot = dropped ? dropTarget(event.clientX, event.clientY, null) : null;
         start = null;
         dragging = false;
         fromGrip = false;
         activeDragCancel = null;
         clearDrop();
-        if (dropped || gripTap) button.dataset.suppressClick = "1";
+        if (dropped) suppressNextClick();
         if (!dropped || !spot) {
             updateInspector();
             return;
@@ -224,13 +213,12 @@ function bindLibraryCard(button, type) {
         insertBlockAt(type, spot);
     }
     button.addEventListener("pointerup", end);
-    button.addEventListener("pointercancel", function (event) {
+    button.addEventListener("pointercancel", function () {
         start = null;
         dragging = false;
         fromGrip = false;
         activeDragCancel = null;
         clearDrop();
-        if (event.pointerId === pointerId) button.dataset.suppressClick = "1";
     });
     button.addEventListener("click", function (event) {
         if (button.dataset.suppressClick) {
@@ -240,7 +228,7 @@ function bindLibraryCard(button, type) {
             return;
         }
         addBlock(type);
-        if (narrowStudio()) setStudioPane("page");
+        if (narrowStudio()) setStudioPane(homePane());
     });
 }
 

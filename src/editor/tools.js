@@ -14,6 +14,26 @@ function h(tag, attrs, children) {
     return node;
 }
 
+function icon(paths) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "icon");
+    paths.forEach(function (d) {
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        svg.appendChild(path);
+    });
+    return svg;
+}
+
+function iconButton(attrs, key, paths) {
+    return keepSelection(h("button", Object.assign({ class: "btn icon-btn", type: "button", i18nTitle: key }, attrs), [
+        icon(paths),
+        h("span", { class: "icon-text", i18n: key })
+    ]));
+}
+
 function keepSelection(button) {
     button.addEventListener("mousedown", function (event) { event.preventDefault(); });
     return button;
@@ -64,7 +84,7 @@ function mountTools() {
     });
     const wipeMenu = keepSelection(h("button", { id: "reset-all", class: "btn menu-reset", type: "button", i18n: "ui.reset" }));
     wipeMenu.addEventListener("click", function () { resetAll(wipeMenu); });
-    const settingsBtn = keepSelection(h("button", { class: "btn", type: "button", i18n: "shell.settings" }));
+    const settingsBtn = keepSelection(h("button", { class: "btn wide-only", type: "button", i18n: "shell.settings" }));
     settingsBtn.addEventListener("click", function () {
         closeMore();
         toggleDrawer();
@@ -120,8 +140,8 @@ function mountTools() {
     stamp.addEventListener("change", updateFilenamePreview);
     finalBox.addEventListener("change", updateFilenamePreview);
 
-    const undoBtn = keepSelection(h("button", { id: "undo-btn", class: "btn", type: "button", i18n: "ui.undo" }));
-    const redoBtn = keepSelection(h("button", { id: "redo-btn", class: "btn", type: "button", i18n: "ui.redo" }));
+    const undoBtn = iconButton({ id: "undo-btn" }, "ui.undo", ["M9 14 4 9l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"]);
+    const redoBtn = iconButton({ id: "redo-btn" }, "ui.redo", ["m15 14 5-5-5-5", "M20 9H10a6 6 0 0 0 0 12h3"]);
     undoBtn.addEventListener("click", undo);
     redoBtn.addEventListener("click", redo);
 
@@ -130,7 +150,7 @@ function mountTools() {
     cvBtn.addEventListener("click", function () { armControl(cvBtn, function () { useTemplate("cv"); }); });
     letterBtn.addEventListener("click", function () { armControl(letterBtn, function () { useTemplate("letter"); }); });
 
-    const zoom = h("input", { id: "zoom", type: "range", min: "40", max: "130", value: "100", "aria-label": t("ui.zoom") });
+    const zoom = h("input", { id: "zoom", type: "range", min: "25", max: "130", value: "100", "aria-label": t("ui.zoom") });
     zoom.addEventListener("input", function () {
         setZoom(Number(zoom.value) / 100, true);
         updatePageGuides();
@@ -174,9 +194,15 @@ function mountTools() {
 
     const addLineBtn = keepSelection(h("button", { id: "add-line", class: "btn", type: "button", i18n: "ui.addLine" }));
     addLineBtn.addEventListener("click", addLine);
-    const duplicateBtn = keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.duplicate" }));
-    const deleteBtn = keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.delete" }));
+    const duplicateBtn = keepSelection(h("button", { id: "block-duplicate", class: "btn", type: "button", i18n: "ui.duplicate" }));
+    const deleteBtn = keepSelection(h("button", { id: "block-delete", class: "btn", type: "button", i18n: "ui.delete" }));
     const resetBtn = keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.resetStyle" }));
+    const upBtn = iconButton({ id: "block-up" }, "ui.moveUp", ["M12 19V5", "m6 11 6-6 6 6"]);
+    const downBtn = iconButton({ id: "block-down" }, "ui.moveDown", ["M12 5v14", "m6 13 6 6 6-6"]);
+    const columnBtn = iconButton({ id: "block-column" }, "ui.switchColumn", ["M7 8h13", "m16 4 4 4-4 4", "M17 16H4", "m8 12-4 4 4 4"]);
+    upBtn.addEventListener("click", function () { moveBlock(-1); });
+    downBtn.addEventListener("click", function () { moveBlock(1); });
+    columnBtn.addEventListener("click", switchColumn);
     duplicateBtn.addEventListener("click", duplicateBlock);
     deleteBtn.addEventListener("click", deleteBlock);
     resetBtn.addEventListener("click", resetStyle);
@@ -216,12 +242,27 @@ function mountTools() {
         h("option", { value: "lora", text: "Lora" })
     ]);
 
+    const aiOpen = keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.ai" }));
+    aiOpen.addEventListener("click", function () {
+        more.open = false;
+        ai.open = true;
+    });
     const more = document.createElement("details");
     more.className = "more-menu";
     const summary = document.createElement("summary");
     summary.className = "btn";
     summary.dataset.i18n = "ui.more";
-    more.append(summary, h("div", { class: "more-panel" }, [freshBtn, fillBtn, pasteBtn, importer, settingsBtn]));
+    more.append(summary, h("div", { class: "more-panel" }, [
+        freshBtn,
+        fillBtn,
+        pasteBtn,
+        importer,
+        settingsBtn,
+        h("div", { id: "more-extra", class: "more-extra" }, [aiOpen])
+    ]));
+    more.addEventListener("click", function (event) {
+        if (event.target.closest && event.target.closest(".btn") && !event.target.closest("summary")) more.open = false;
+    });
     const ai = document.createElement("details");
     ai.className = "ai-menu";
     const aiSummary = document.createElement("summary");
@@ -253,19 +294,19 @@ function mountTools() {
     if (zoomSlot) zoomSlot.appendChild(zoom);
     topbar.append(
         h("p", { id: "doc-title" }),
-        h("div", { class: "lang-switch" }, [nl, en]),
+        h("div", { class: "lang-switch", "data-more": "" }, [nl, en]),
         h("span", { id: "save-state", class: "save-state" }),
         h("div", { class: "spacer" }),
         undoBtn,
         redoBtn,
-        h("button", { type: "button", class: "btn saves-open", id: "saves-open", "aria-controls": "save-manager", "aria-expanded": "false" }, [
+        h("button", { type: "button", class: "btn saves-open", id: "saves-open", "data-more": "", "aria-controls": "save-manager", "aria-expanded": "false" }, [
             h("span", { i18n: "ui.saves" }),
             h("span", { class: "saves-count" })
         ]),
-        name,
+        h("label", { class: "name-field", "data-more": "" }, [h("span", { i18n: "ui.fileName" }), name]),
         ai,
         download,
-        keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.feedback", "data-feedback": "" })),
+        keepSelection(h("button", { class: "btn", type: "button", i18n: "ui.feedback", "data-feedback": "", "data-more": "" })),
         more,
         file
     );
@@ -279,6 +320,9 @@ function mountTools() {
         h("span", { id: "block-size-value", class: "size-readout" }),
         h("input", { id: "photo-url", class: "photo-url", type: "text", hidden: "hidden", autocomplete: "off", spellcheck: "false", "data-i18n-placeholder": "photo.url" }),
         addLineBtn,
+        upBtn,
+        downBtn,
+        columnBtn,
         duplicateBtn,
         deleteBtn,
         resetBtn
@@ -362,7 +406,7 @@ function mountTools() {
         }
         item.color = blockColor.value;
         const node = document.querySelector('.block[data-id="' + item.id + '"]');
-        if (node) node.style.color = item.color;
+        if (node) paint(node, item);
         save();
     });
     blockColor.addEventListener("change", function () {
@@ -410,6 +454,7 @@ function mountTools() {
     });
     photoUrl.addEventListener("change", usePhotoUrl);
     mountSaves();
+    placeChrome();
 
     const blockSize = document.getElementById("block-size");
     blockSize.addEventListener("pointerdown", function () { photoWidthSnapped = false; });

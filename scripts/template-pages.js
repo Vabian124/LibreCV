@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 
 const root = path.join(__dirname, "..");
-const asset = "25";
+const asset = "26";
 const pdfCli = require("./pdf.js");
 
 function readCatalog(id) {
@@ -467,7 +467,7 @@ function render(page) {
         "            </nav>\n" +
         "        </article>\n" +
         "    </main>\n" +
-        "    <script src=\"/feedback/open.js?v=2\" defer></script>\n" +
+        "    <script src=\"/feedback/open.js?v=3\" defer></script>\n" +
         "</body>\n" +
         "</html>\n";
 }
