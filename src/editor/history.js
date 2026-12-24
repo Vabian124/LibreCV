@@ -153,7 +153,12 @@ function refreshIdentity() {
     const person = plainName().replace(/\s+/g, " ").trim();
     const named = person && person !== t("ph.name");
     const label = named ? kind + " · " + person : kind;
-    if (title) title.textContent = label;
+    if (title) {
+        title.replaceChildren(
+            h("span", { class: named ? "title-kind" : "", text: named ? kind + " \u00b7 " : kind }),
+            document.createTextNode(named ? person : "")
+        );
+    }
     if (document.body.dataset.phase === "studio") document.title = label + " — " + t("ui.title");
 }
 

@@ -227,8 +227,9 @@ function bindLibraryCard(button, type) {
             event.stopPropagation();
             return;
         }
-        addBlock(type);
+        /* First, because a field on a hidden pane cannot take the cursor. */
         if (narrowStudio()) setStudioPane(homePane());
+        addBlock(type);
     });
 }
 

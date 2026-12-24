@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 
 const root = path.join(__dirname, "..");
-const asset = "26";
+const asset = "27";
 const pdfCli = require("./pdf.js");
 
 function readCatalog(id) {

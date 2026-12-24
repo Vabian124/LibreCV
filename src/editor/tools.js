@@ -78,6 +78,7 @@ function mountTools() {
     freshBtn.addEventListener("click", function () {
         closeMore();
         resetSetup();
+        clearSetupDraft();
         setupReturn = true;
         setPhase("setup");
         syncRoute("push");
@@ -94,6 +95,7 @@ function mountTools() {
         closeMore();
         const kind = doc && doc.kind === "letter" ? "letter" : "cv";
         resetSetup();
+        clearSetupDraft();
         setupReturn = true;
         setPhase("setup");
         chooseKind(kind);

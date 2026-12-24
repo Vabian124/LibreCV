@@ -228,6 +228,29 @@
 
 .guide-panel h2 { margin: 8px 0 0; font-size: clamp(32px, 4vw, 44px); letter-spacing: -0.03em; }
 
+.guide-entries { display: flex; flex-direction: column; gap: 8px; }
+
+.guide-entry {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.guide-entry > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.guide-entry-edit { flex: 0 0 auto; color: #0369a1; font-weight: 600; }
+
 .guide-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 .guide-actions .btn-primary { margin-left: auto; }

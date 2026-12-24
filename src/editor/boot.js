@@ -14,7 +14,11 @@ function adoptRoute(fresh) {
             setupReturn = true;
             setPhase("setup");
         } else {
+            const state = history.state;
             resetSetup();
+            restoreSetupDraft();
+            if (state && state.phase === "setup" && state.step > 1) applyRouteState(state);
+            routeLock = true;
             setupReturn = !fresh;
             setPhase("setup");
         }
@@ -49,6 +53,9 @@ function bindSetup() {
     document.getElementById("zoom-fit").addEventListener("click", function () {
         zoomTouched = false;
         fitStage();
+    });
+    ["setup-paste", "setup-model-text"].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", saveSetupDraft);
     });
     document.getElementById("setup-back").addEventListener("click", function () {
         history.back();
@@ -188,7 +195,7 @@ function bindStudio() {
         if (document.body.dataset.phase !== "studio") return;
         const target = event.target;
         if (!target || !target.closest) return;
-        if (target.closest(".editable, #floatbar, .library-card, .topbar, .drawer, .crop-dialog, .save-manager, .feedback-dialog, .toast, button, input, textarea, select, a, .drag-handle, .line-x")) return;
+        if (target.closest(".editable, .line, #floatbar, .library-card, .topbar, .drawer, .crop-dialog, .save-manager, .feedback-dialog, .toast, button, input, textarea, select, a, .drag-handle, .line-x")) return;
         if (target.closest(".block")) {
             blurField();
             return;
@@ -296,7 +303,7 @@ function bindStudio() {
         button.addEventListener("click", function () { setStudioPane(button.dataset.pane); });
     });
     window.addEventListener("popstate", function () {
-        if (document.body.dataset.phase === "setup" && setupState.source === "guided") storeGuideStep();
+        if (document.body.dataset.phase === "setup" && setupState.source === "guided") leaveGuideStep();
         applyRouteState(history.state);
     });
     window.addEventListener("resize", function () {

@@ -6,6 +6,7 @@ const STORAGE_LANG = "cv-tool-lang";
 const STORAGE_NAME = "cv-tool-filename";
 const STORAGE_LINK = "cv-tool-save-link";
 const STORAGE_TEMPLATE = "cv-tool-template";
+const STORAGE_SETUP = "cv-tool-setup";
 const ALL_BLOCKS = [
     "name", "photo", "role", "contact", "heading", "skill", "competence", "project",
     "intro", "timeline", "paragraph", "list", "letterhead", "closing", "signature", "spacer"
@@ -196,6 +197,7 @@ const I18N_NL = {
         intro: "In het kort"
     },
     ph: {
+        letterDate: "Datum",
         name: "Je naam",
         role: "Je rol",
         text: "Tekst",
@@ -263,7 +265,7 @@ const I18N_NL = {
         workTitle: "Werkervaring",
         workHint: "Functie, periode en organisatie. Punten mogen, één per regel.",
         studyTitle: "Opleiding",
-        studyHint: "Dezelfde vorm als het werk.",
+        studyHint: "Opleiding, periode en school. Punten zijn optioneel, één per regel.",
         letterheadTitle: "Aan wie is de brief?",
         letterheadHint: "Datum, aanhef en onderwerp. Alleen wat je wilt invullen.",
         bodyTitle: "De tekst van de brief",
@@ -277,12 +279,10 @@ const I18N_NL = {
         another: "Nog een",
         next: "Volgende",
         back: "Terug",
-        skip: "Overslaan",
         leaveEmpty: "Leeg laten",
         done: "Klaar",
         close: "Sluit het stappenplan",
         step: "Stap {n} van {m}",
-        added: "{n} toegevoegd",
         toColours: "Kies de kleuren",
         pasteTitle: "Plak je tekst",
         pasteHint: "Plak een lap tekst. Maak blokken deelt hem in, in elke browser. Het model in Chrome is optioneel en blijft op deze computer.",
@@ -293,6 +293,8 @@ const I18N_NL = {
         modelReady: "Het model heeft de blokken gezet.",
         points: "Punten, één per regel",
         jobTitle: "Functie",
+        study: "Opleiding",
+        edit: "Wijzig",
         period: "Periode",
         greeting: "Groet",
         copyModel: "Kopieer voor een ander model"
@@ -591,6 +593,7 @@ const I18N_EN = {
         intro: "In short"
     },
     ph: {
+        letterDate: "Date",
         name: "Your name",
         role: "Your role",
         text: "Text",
@@ -658,7 +661,7 @@ const I18N_EN = {
         workTitle: "Experience",
         workHint: "Role, period and organisation. Bullets are optional, one on each line.",
         studyTitle: "Education",
-        studyHint: "The same shape as experience.",
+        studyHint: "Study, period and school. Bullets are optional, one on each line.",
         letterheadTitle: "Who is the letter to?",
         letterheadHint: "Date, recipient and subject. Only what you want to include.",
         bodyTitle: "The letter itself",
@@ -672,12 +675,10 @@ const I18N_EN = {
         another: "Add another",
         next: "Next",
         back: "Back",
-        skip: "Skip",
         leaveEmpty: "Leave empty",
         done: "Done",
         close: "Close the guide",
         step: "Step {n} of {m}",
-        added: "{n} added",
         toColours: "Choose colours",
         pasteTitle: "Paste your text",
         pasteHint: "Paste a block of text. Make blocks sorts it in any browser. Chrome's model is optional and stays on this computer.",
@@ -688,6 +689,8 @@ const I18N_EN = {
         modelReady: "The model placed the blocks.",
         points: "Bullets, one on each line",
         jobTitle: "Role",
+        study: "Study",
+        edit: "Edit",
         period: "Period",
         greeting: "Sign-off",
         copyModel: "Copy for another model"
@@ -1360,7 +1363,12 @@ function refreshIdentity() {
     const person = plainName().replace(/\s+/g, " ").trim();
     const named = person && person !== t("ph.name");
     const label = named ? kind + " · " + person : kind;
-    if (title) title.textContent = label;
+    if (title) {
+        title.replaceChildren(
+            h("span", { class: named ? "title-kind" : "", text: named ? kind + " \u00b7 " : kind }),
+            document.createTextNode(named ? person : "")
+        );
+    }
     if (document.body.dataset.phase === "studio") document.title = label + " — " + t("ui.title");
 }
 
@@ -2442,8 +2450,9 @@ function bindLibraryCard(button, type) {
             event.stopPropagation();
             return;
         }
-        addBlock(type);
+        /* First, because a field on a hidden pane cannot take the cursor. */
         if (narrowStudio()) setStudioPane(homePane());
+        addBlock(type);
     });
 }
 
@@ -2540,6 +2549,18 @@ function fieldIsBlank(node) {
     return !node.textContent.replace(/\u00a0/g, " ").trim();
 }
 
+/* Android keyboards send no usable key codes. There, Enter only shows up as an
+   insertParagraph input; where the key is known, keydown stops that input. */
+function onEnter(node, run) {
+    node.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" || event.shiftKey || event.altKey || event.isComposing || event.keyCode === 229) return;
+        run(event);
+    });
+    node.addEventListener("beforeinput", function (event) {
+        if (event.inputType === "insertParagraph") run(event);
+    });
+}
+
 function editable(className, html, write, placeholder) {
     const node = document.createElement("div");
     node.className = "editable" + (className ? " " + className : "");
@@ -2563,8 +2584,7 @@ function editable(className, html, write, placeholder) {
         node.classList.toggle("is-blank", fieldIsBlank(node));
         write(serialize(node));
     });
-    node.addEventListener("keydown", function (event) {
-        if (event.key !== "Enter" || event.shiftKey || event.altKey || event.isComposing || event.keyCode === 229) return;
+    onEnter(node, function (event) {
         if (node.closest(".line")) return;
         const block = node.closest(".block");
         if (!block) return;
@@ -2733,38 +2753,38 @@ function lineList(item, key, asList) {
             render();
             save();
         });
-        field.addEventListener("keydown", function (event) {
-            if (event.altKey || event.isComposing || event.keyCode === 229) return;
-            const empty = !field.textContent.replace(/\u00a0/g, " ").trim();
-            if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
-                event.preventDefault();
-                if (empty) {
-                    if (item.fields[key].length < 2) {
-                        field.blur();
-                        return;
-                    }
-                    snapshot();
-                    item.fields[key].splice(index, 1);
-                    render();
-                    save();
-                    focusLine(item.id, Math.max(0, index - 1));
-                    return;
-                }
-                snapshot();
-                item.fields[key].splice(index + 1, 0, "");
-                render();
-                save();
-                focusLine(item.id, index + 1);
+        const isEmpty = function () { return fieldIsBlank(field); };
+        const dropLine = function () {
+            snapshot();
+            item.fields[key].splice(index, 1);
+            render();
+            save();
+            focusLine(item.id, Math.max(0, index - 1));
+        };
+        onEnter(field, function (event) {
+            if (event.ctrlKey || event.metaKey) return;
+            event.preventDefault();
+            if (isEmpty()) {
+                if (item.fields[key].length < 2) field.blur();
+                else dropLine();
                 return;
             }
-            if (event.key === "Backspace" && empty && !event.shiftKey && !event.ctrlKey && !event.metaKey && item.fields[key].length > 1) {
-                event.preventDefault();
-                snapshot();
-                item.fields[key].splice(index, 1);
-                render();
-                save();
-                focusLine(item.id, Math.max(0, index - 1));
-            }
+            snapshot();
+            item.fields[key].splice(index + 1, 0, "");
+            render();
+            save();
+            focusLine(item.id, index + 1);
+        });
+        field.addEventListener("keydown", function (event) {
+            if (event.key !== "Backspace" || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
+            if (event.isComposing || event.keyCode === 229 || !isEmpty() || item.fields[key].length < 2) return;
+            event.preventDefault();
+            dropLine();
+        });
+        field.addEventListener("beforeinput", function (event) {
+            if (event.inputType !== "deleteContentBackward" || !isEmpty() || item.fields[key].length < 2) return;
+            event.preventDefault();
+            dropLine();
         });
         row.append(field, remove);
         list.appendChild(row);
@@ -2864,10 +2884,12 @@ function renderBlock(item) {
             }, t("ph.label")));
         }
         const contactPrompt = fields.labelKey && fields.labelKey !== "custom" ? t("doc." + fields.labelKey) : t("ph.text");
-        node.append(
-            label,
-            editable("", fields.html || "", function (html) { fields.html = html; save(); }, contactPrompt)
-        );
+        const value = editable("", fields.html || "", function (html) { fields.html = html; save(); }, contactPrompt);
+        if (fields.labelKey === "phone" || fields.labelKey === "email") {
+            value.setAttribute("inputmode", fields.labelKey === "phone" ? "tel" : "email");
+            value.setAttribute("autocapitalize", "none");
+        }
+        node.append(label, value);
     } else if (item.type === "competence" || item.type === "project") {
         node.append(
             editable("title", fields.title || "", function (html) { fields.title = html; save(); }, t("ph.title")),
@@ -2901,7 +2923,7 @@ function renderBlock(item) {
                 fields.title = html;
                 save();
             }, doc && doc.kind === "letter" ? t("doc.letter") : t("ph.heading")),
-            editable("date", fields.date || "", function (html) { fields.date = html; save(); }, t("ph.date"))
+            editable("date", fields.date || "", function (html) { fields.date = html; save(); }, t("ph.letterDate"))
         );
         node.append(
             top,
@@ -5155,6 +5177,7 @@ function mountTools() {
     freshBtn.addEventListener("click", function () {
         closeMore();
         resetSetup();
+        clearSetupDraft();
         setupReturn = true;
         setPhase("setup");
         syncRoute("push");
@@ -5171,6 +5194,7 @@ function mountTools() {
         closeMore();
         const kind = doc && doc.kind === "letter" ? "letter" : "cv";
         resetSetup();
+        clearSetupDraft();
         setupReturn = true;
         setPhase("setup");
         chooseKind(kind);
@@ -5591,7 +5615,7 @@ function guidePlan() {
     ];
     if (letter) {
         steps.push(
-            { id: "letterhead", title: "guide.letterheadTitle", hint: "guide.letterheadHint", inputs: [["date", "ph.date"], ["subject", "ph.subject"]], area: ["to", "ph.to"] },
+            { id: "letterhead", title: "guide.letterheadTitle", hint: "guide.letterheadHint", inputs: [["date", "ph.letterDate"], ["subject", "ph.subject"]], area: ["to", "ph.to"] },
             { id: "intro", title: "guide.introTitle", hint: "guide.introHint", area: ["intro", "doc.intro"] },
             { id: "body", title: "guide.bodyTitle", hint: "guide.bodyHint", area: ["body", "guide.bodyTitle"] },
             { id: "close", title: "guide.closeTitle", hint: "guide.closeHint", inputs: [["closing", "guide.greeting"], ["sign", "ph.name"]] }
@@ -5601,7 +5625,7 @@ function guidePlan() {
     steps.push(
         { id: "intro", title: "guide.introTitle", hint: "guide.introHint", area: ["intro", "doc.intro"] },
         { id: "job", title: "guide.workTitle", hint: "guide.workHint", repeat: "jobs", inputs: [["title", "guide.jobTitle"], ["date", "guide.period"], ["org", "ph.org"]], area: ["points", "guide.points"] },
-        { id: "study", title: "guide.studyTitle", hint: "guide.studyHint", repeat: "studies", inputs: [["title", "guide.jobTitle"], ["date", "guide.period"], ["org", "ph.org"]], area: ["points", "guide.points"] },
+        { id: "study", title: "guide.studyTitle", hint: "guide.studyHint", repeat: "studies", inputs: [["title", "guide.study"], ["date", "guide.period"], ["org", "ph.org"]], area: ["points", "guide.points"] },
         { id: "skills", title: "guide.skillsTitle", hint: "guide.skillsHint", area: ["skills", "guide.points"] },
         { id: "strength", title: "guide.strengthTitle", hint: "guide.strengthHint", repeat: "strengths", inputs: [["title", "ph.title"], ["body", "ph.text"]] },
         { id: "project", title: "guide.projectTitle", hint: "guide.projectHint", repeat: "projects", inputs: [["title", "ph.title"], ["body", "ph.text"]] }
@@ -5617,26 +5641,102 @@ function readGuideInputs() {
     return values;
 }
 
-function storeGuideStep() {
-    if (setupState.source !== "guided" || !setupState.answers) return;
-    const step = guidePlan()[setupState.guideIndex || 0];
-    if (!step || step.repeat) return;
-    const values = readGuideInputs();
-    Object.keys(values).forEach(function (key) { setupState.answers[key] = values[key]; });
+/* A phone drops background tabs, so half-finished answers are kept until the
+   document is made. */
+function saveSetupDraft() {
+    try {
+        localStorage.setItem(STORAGE_SETUP, JSON.stringify({
+            answers: setupState.answers,
+            paste: document.getElementById("setup-paste").value,
+            model: document.getElementById("setup-model-text").value
+        }));
+    } catch (error) { /* private mode */ }
 }
 
+function clearSetupDraft() {
+    try { localStorage.removeItem(STORAGE_SETUP); } catch (error) { /* private mode */ }
+}
+
+function restoreSetupDraft() {
+    let draft = null;
+    try { draft = JSON.parse(localStorage.getItem(STORAGE_SETUP) || "null"); } catch (error) { draft = null; }
+    if (!draft) return;
+    if (draft.answers && typeof draft.answers === "object") setupState.answers = Object.assign(blankGuide(), draft.answers);
+    document.getElementById("setup-paste").value = String(draft.paste || "");
+    document.getElementById("setup-model-text").value = String(draft.model || "");
+}
+
+function guideHasText(values) {
+    return Object.keys(values).some(function (key) { return String(values[key] || "").trim(); });
+}
+
+function storeGuideStep() {
+    if (setupState.source !== "guided" || setupState.step !== 2 || !setupState.answers) return;
+    const step = guidePlan()[setupState.guideIndex || 0];
+    if (!step) return;
+    const values = readGuideInputs();
+    const answers = setupState.answers;
+    if (step.repeat) {
+        const slot = answers.draft && answers.draft.step === step.id ? answers.draft.slot : null;
+        answers.draft = guideHasText(values) ? { step: step.id, values: values, slot: slot } : null;
+    } else Object.keys(values).forEach(function (key) { answers[key] = values[key]; });
+    saveSetupDraft();
+}
+
+/* Puts the open form in the list, on its old place when it came from there. */
 function commitRepeat(step) {
     const values = readGuideInputs();
-    const draft = {
+    const answers = setupState.answers;
+    const list = answers[step.repeat];
+    const slot = answers.draft && answers.draft.step === step.id ? answers.draft.slot : null;
+    answers.draft = null;
+    if (!guideHasText(values)) return;
+    list.splice(typeof slot === "number" ? slot : list.length, 0, {
         title: values.title || "",
         body: values.body || "",
         date: values.date || "",
         org: values.org || "",
         points: values.points || ""
-    };
-    if (!Object.keys(draft).some(function (key) { return String(draft[key]).trim(); })) return;
-    setupState.answers[step.repeat].push(draft);
+    });
+    document.querySelectorAll("#setup-guide [data-guide-key]").forEach(function (input) { input.value = ""; });
+    saveSetupDraft();
 }
+
+function leaveGuideStep() {
+    if (setupState.source !== "guided" || setupState.step !== 2 || !setupState.answers) return;
+    const step = guidePlan()[setupState.guideIndex || 0];
+    if (step && step.repeat) commitRepeat(step);
+    else storeGuideStep();
+}
+
+function guideEntries(step) {
+    const list = setupState.answers[step.repeat];
+    return h("div", { class: "guide-entries" }, list.map(function (item) {
+        const label = [item.title, item.org || item.date || item.body].filter(Boolean).join(" \u00b7 ") || item.points;
+        const row = h("button", { type: "button", class: "guide-entry" }, [
+            h("span", { text: label }),
+            h("span", { class: "guide-entry-edit", text: t("guide.edit") })
+        ]);
+        row.addEventListener("click", function () {
+            commitRepeat(step);
+            const slot = list.indexOf(item);
+            list.splice(slot, 1);
+            setupState.answers.draft = { step: step.id, values: item, slot: slot };
+            saveSetupDraft();
+            renderGuide();
+        });
+        return row;
+    }));
+}
+
+/* The keyboard and the suggestions a phone offers for a field. */
+const GUIDE_FIELDS = {
+    name: { autocomplete: "name", autocapitalize: "words" },
+    role: { autocomplete: "organization-title" },
+    city: { autocomplete: "address-level2", autocapitalize: "words" },
+    phone: { autocomplete: "tel", inputmode: "tel" },
+    email: { autocomplete: "email", inputmode: "email", autocapitalize: "none", autocorrect: "off" }
+};
 
 function guideControl(key, labelKey, value, multiline) {
     const input = document.createElement(multiline ? "textarea" : "input");
@@ -5650,6 +5750,8 @@ function guideControl(key, labelKey, value, multiline) {
     input.spellcheck = key !== "phone" && key !== "email" && key !== "born" && key !== "date";
     input.setAttribute("spellcheck", input.spellcheck ? "true" : "false");
     input.autocomplete = "off";
+    const hints = GUIDE_FIELDS[key] || {};
+    Object.keys(hints).forEach(function (name) { input.setAttribute(name, hints[name]); });
     input.enterKeyHint = multiline ? "enter" : "next";
     return h("label", { class: "field" }, [h("span", { text: t(labelKey) }), input]);
 }
@@ -5663,38 +5765,28 @@ function renderGuide() {
     setupState.guideIndex = index;
     const step = steps[index];
     const answers = setupState.answers;
+    const draft = step.repeat && answers.draft && answers.draft.step === step.id ? answers.draft.values : {};
     host.replaceChildren(
         h("p", { class: "kicker", text: t("guide.step").replace("{n}", String(index + 1)).replace("{m}", String(steps.length)) }),
         h("h2", { text: t(step.title) }),
         h("p", { class: "setup-lead", text: t(step.hint) })
     );
     (step.inputs || []).forEach(function (pair) {
-        host.appendChild(guideControl(pair[0], pair[1], step.repeat ? "" : answers[pair[0]], false));
+        host.appendChild(guideControl(pair[0], pair[1], step.repeat ? draft[pair[0]] : answers[pair[0]], false));
     });
-    if (step.area) host.appendChild(guideControl(step.area[0], step.area[1], step.repeat ? "" : answers[step.area[0]], true));
-    if (step.repeat) {
-        host.appendChild(h("p", { class: "note", text: t("guide.added").replace("{n}", String(answers[step.repeat].length)) }));
+    if (step.area) host.appendChild(guideControl(step.area[0], step.area[1], step.repeat ? draft[step.area[0]] : answers[step.area[0]], true));
+    if (step.repeat && answers[step.repeat].length) {
+        host.insertBefore(guideEntries(step), host.querySelector(".field"));
     }
     const skip = h("button", { type: "button", class: "btn", text: t("guide.leaveEmpty") });
     const another = h("button", { type: "button", class: "btn", text: t("guide.another") });
     const next = h("button", { type: "button", class: "btn-primary", text: index === steps.length - 1 ? t("guide.toColours") : t("guide.next") });
-    if (!step.repeat) another.hidden = true;
-    function refreshSkip() {
-        const values = readGuideInputs();
-        const typed = Object.keys(values).some(function (key) { return String(values[key] || "").trim(); });
-        skip.textContent = typed ? t("guide.skip") : t("guide.leaveEmpty");
+    function refreshButtons() {
+        const typed = guideHasText(readGuideInputs());
+        skip.hidden = typed;
+        another.hidden = !typed || !step.repeat;
     }
-    skip.addEventListener("click", function () {
-        if (index >= steps.length - 1) {
-            if (step.repeat) commitRepeat(step);
-            else storeGuideStep();
-            showSetupStep(3);
-            syncRoute("push");
-            focusPaletteCard();
-            return;
-        }
-        moveGuide(1);
-    });
+    skip.addEventListener("click", pressGuidePrimary);
     another.addEventListener("click", function () {
         commitRepeat(step);
         renderGuide();
@@ -5702,9 +5794,12 @@ function renderGuide() {
     next.addEventListener("click", pressGuidePrimary);
     host.appendChild(h("div", { class: "guide-actions" }, [skip, another, next]));
     host.querySelectorAll("input, textarea").forEach(function (input) {
-        input.addEventListener("input", refreshSkip);
+        input.addEventListener("input", function () {
+            storeGuideStep();
+            refreshButtons();
+        });
     });
-    refreshSkip();
+    refreshButtons();
     const first = host.querySelector("input, textarea");
     if (first) {
         first.focus();
@@ -5952,6 +6047,7 @@ function resetAll(button) {
         localStorage.removeItem(STORAGE_DOC);
         localStorage.removeItem(STORAGE_NAME);
         localStorage.removeItem(STORAGE_TEMPLATE);
+        localStorage.removeItem(STORAGE_SETUP);
     } catch (error) { /* private mode */ }
     clearSaves();
     past = [];
@@ -6057,7 +6153,7 @@ function chooseSource(source) {
     setupState.source = source;
     if (source === "guided") {
         setupState.guideIndex = 0;
-        setupState.answers = blankGuide();
+        if (!setupState.answers) setupState.answers = blankGuide();
         showSetupStep(2);
         syncRoute("push");
         return;
@@ -6101,6 +6197,7 @@ function generateDocument() {
         try {
             openFromText(document.getElementById("setup-model-text").value);
             setupMessage("");
+            clearSetupDraft();
             setupReturn = false;
         } catch (error) {
             setupMessage(error && error.message ? error.message : t("ui.parseError"), true);
@@ -6116,6 +6213,7 @@ function generateDocument() {
     next.kind = kind;
     next.theme = Object.assign({}, kind === "letter" ? letterTheme() : cvTheme(), activePalette());
     setupReturn = false;
+    clearSetupDraft();
     setPhase("studio");
     installDocument(next, false);
     toggleDrawer(false);
@@ -6444,7 +6542,11 @@ function adoptRoute(fresh) {
             setupReturn = true;
             setPhase("setup");
         } else {
+            const state = history.state;
             resetSetup();
+            restoreSetupDraft();
+            if (state && state.phase === "setup" && state.step > 1) applyRouteState(state);
+            routeLock = true;
             setupReturn = !fresh;
             setPhase("setup");
         }
@@ -6479,6 +6581,9 @@ function bindSetup() {
     document.getElementById("zoom-fit").addEventListener("click", function () {
         zoomTouched = false;
         fitStage();
+    });
+    ["setup-paste", "setup-model-text"].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", saveSetupDraft);
     });
     document.getElementById("setup-back").addEventListener("click", function () {
         history.back();
@@ -6618,7 +6723,7 @@ function bindStudio() {
         if (document.body.dataset.phase !== "studio") return;
         const target = event.target;
         if (!target || !target.closest) return;
-        if (target.closest(".editable, #floatbar, .library-card, .topbar, .drawer, .crop-dialog, .save-manager, .feedback-dialog, .toast, button, input, textarea, select, a, .drag-handle, .line-x")) return;
+        if (target.closest(".editable, .line, #floatbar, .library-card, .topbar, .drawer, .crop-dialog, .save-manager, .feedback-dialog, .toast, button, input, textarea, select, a, .drag-handle, .line-x")) return;
         if (target.closest(".block")) {
             blurField();
             return;
@@ -6726,7 +6831,7 @@ function bindStudio() {
         button.addEventListener("click", function () { setStudioPane(button.dataset.pane); });
     });
     window.addEventListener("popstate", function () {
-        if (document.body.dataset.phase === "setup" && setupState.source === "guided") storeGuideStep();
+        if (document.body.dataset.phase === "setup" && setupState.source === "guided") leaveGuideStep();
         applyRouteState(history.state);
     });
     window.addEventListener("resize", function () {

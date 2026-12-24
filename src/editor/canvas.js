@@ -58,6 +58,18 @@ function fieldIsBlank(node) {
     return !node.textContent.replace(/\u00a0/g, " ").trim();
 }
 
+/* Android keyboards send no usable key codes. There, Enter only shows up as an
+   insertParagraph input; where the key is known, keydown stops that input. */
+function onEnter(node, run) {
+    node.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" || event.shiftKey || event.altKey || event.isComposing || event.keyCode === 229) return;
+        run(event);
+    });
+    node.addEventListener("beforeinput", function (event) {
+        if (event.inputType === "insertParagraph") run(event);
+    });
+}
+
 function editable(className, html, write, placeholder) {
     const node = document.createElement("div");
     node.className = "editable" + (className ? " " + className : "");
@@ -81,8 +93,7 @@ function editable(className, html, write, placeholder) {
         node.classList.toggle("is-blank", fieldIsBlank(node));
         write(serialize(node));
     });
-    node.addEventListener("keydown", function (event) {
-        if (event.key !== "Enter" || event.shiftKey || event.altKey || event.isComposing || event.keyCode === 229) return;
+    onEnter(node, function (event) {
         if (node.closest(".line")) return;
         const block = node.closest(".block");
         if (!block) return;
@@ -251,38 +262,38 @@ function lineList(item, key, asList) {
             render();
             save();
         });
-        field.addEventListener("keydown", function (event) {
-            if (event.altKey || event.isComposing || event.keyCode === 229) return;
-            const empty = !field.textContent.replace(/\u00a0/g, " ").trim();
-            if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
-                event.preventDefault();
-                if (empty) {
-                    if (item.fields[key].length < 2) {
-                        field.blur();
-                        return;
-                    }
-                    snapshot();
-                    item.fields[key].splice(index, 1);
-                    render();
-                    save();
-                    focusLine(item.id, Math.max(0, index - 1));
-                    return;
-                }
-                snapshot();
-                item.fields[key].splice(index + 1, 0, "");
-                render();
-                save();
-                focusLine(item.id, index + 1);
+        const isEmpty = function () { return fieldIsBlank(field); };
+        const dropLine = function () {
+            snapshot();
+            item.fields[key].splice(index, 1);
+            render();
+            save();
+            focusLine(item.id, Math.max(0, index - 1));
+        };
+        onEnter(field, function (event) {
+            if (event.ctrlKey || event.metaKey) return;
+            event.preventDefault();
+            if (isEmpty()) {
+                if (item.fields[key].length < 2) field.blur();
+                else dropLine();
                 return;
             }
-            if (event.key === "Backspace" && empty && !event.shiftKey && !event.ctrlKey && !event.metaKey && item.fields[key].length > 1) {
-                event.preventDefault();
-                snapshot();
-                item.fields[key].splice(index, 1);
-                render();
-                save();
-                focusLine(item.id, Math.max(0, index - 1));
-            }
+            snapshot();
+            item.fields[key].splice(index + 1, 0, "");
+            render();
+            save();
+            focusLine(item.id, index + 1);
+        });
+        field.addEventListener("keydown", function (event) {
+            if (event.key !== "Backspace" || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
+            if (event.isComposing || event.keyCode === 229 || !isEmpty() || item.fields[key].length < 2) return;
+            event.preventDefault();
+            dropLine();
+        });
+        field.addEventListener("beforeinput", function (event) {
+            if (event.inputType !== "deleteContentBackward" || !isEmpty() || item.fields[key].length < 2) return;
+            event.preventDefault();
+            dropLine();
         });
         row.append(field, remove);
         list.appendChild(row);
@@ -382,10 +393,12 @@ function renderBlock(item) {
             }, t("ph.label")));
         }
         const contactPrompt = fields.labelKey && fields.labelKey !== "custom" ? t("doc." + fields.labelKey) : t("ph.text");
-        node.append(
-            label,
-            editable("", fields.html || "", function (html) { fields.html = html; save(); }, contactPrompt)
-        );
+        const value = editable("", fields.html || "", function (html) { fields.html = html; save(); }, contactPrompt);
+        if (fields.labelKey === "phone" || fields.labelKey === "email") {
+            value.setAttribute("inputmode", fields.labelKey === "phone" ? "tel" : "email");
+            value.setAttribute("autocapitalize", "none");
+        }
+        node.append(label, value);
     } else if (item.type === "competence" || item.type === "project") {
         node.append(
             editable("title", fields.title || "", function (html) { fields.title = html; save(); }, t("ph.title")),
@@ -419,7 +432,7 @@ function renderBlock(item) {
                 fields.title = html;
                 save();
             }, doc && doc.kind === "letter" ? t("doc.letter") : t("ph.heading")),
-            editable("date", fields.date || "", function (html) { fields.date = html; save(); }, t("ph.date"))
+            editable("date", fields.date || "", function (html) { fields.date = html; save(); }, t("ph.letterDate"))
         );
         node.append(
             top,

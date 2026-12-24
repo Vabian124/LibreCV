@@ -141,6 +141,7 @@ const I18N_NL = {
         intro: "In het kort"
     },
     ph: {
+        letterDate: "Datum",
         name: "Je naam",
         role: "Je rol",
         text: "Tekst",
@@ -208,7 +209,7 @@ const I18N_NL = {
         workTitle: "Werkervaring",
         workHint: "Functie, periode en organisatie. Punten mogen, één per regel.",
         studyTitle: "Opleiding",
-        studyHint: "Dezelfde vorm als het werk.",
+        studyHint: "Opleiding, periode en school. Punten zijn optioneel, één per regel.",
         letterheadTitle: "Aan wie is de brief?",
         letterheadHint: "Datum, aanhef en onderwerp. Alleen wat je wilt invullen.",
         bodyTitle: "De tekst van de brief",
@@ -222,12 +223,10 @@ const I18N_NL = {
         another: "Nog een",
         next: "Volgende",
         back: "Terug",
-        skip: "Overslaan",
         leaveEmpty: "Leeg laten",
         done: "Klaar",
         close: "Sluit het stappenplan",
         step: "Stap {n} van {m}",
-        added: "{n} toegevoegd",
         toColours: "Kies de kleuren",
         pasteTitle: "Plak je tekst",
         pasteHint: "Plak een lap tekst. Maak blokken deelt hem in, in elke browser. Het model in Chrome is optioneel en blijft op deze computer.",
@@ -238,6 +237,8 @@ const I18N_NL = {
         modelReady: "Het model heeft de blokken gezet.",
         points: "Punten, één per regel",
         jobTitle: "Functie",
+        study: "Opleiding",
+        edit: "Wijzig",
         period: "Periode",
         greeting: "Groet",
         copyModel: "Kopieer voor een ander model"

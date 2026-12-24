@@ -103,6 +103,7 @@ function resetAll(button) {
         localStorage.removeItem(STORAGE_DOC);
         localStorage.removeItem(STORAGE_NAME);
         localStorage.removeItem(STORAGE_TEMPLATE);
+        localStorage.removeItem(STORAGE_SETUP);
     } catch (error) { /* private mode */ }
     clearSaves();
     past = [];
@@ -208,7 +209,7 @@ function chooseSource(source) {
     setupState.source = source;
     if (source === "guided") {
         setupState.guideIndex = 0;
-        setupState.answers = blankGuide();
+        if (!setupState.answers) setupState.answers = blankGuide();
         showSetupStep(2);
         syncRoute("push");
         return;
@@ -252,6 +253,7 @@ function generateDocument() {
         try {
             openFromText(document.getElementById("setup-model-text").value);
             setupMessage("");
+            clearSetupDraft();
             setupReturn = false;
         } catch (error) {
             setupMessage(error && error.message ? error.message : t("ui.parseError"), true);
@@ -267,6 +269,7 @@ function generateDocument() {
     next.kind = kind;
     next.theme = Object.assign({}, kind === "letter" ? letterTheme() : cvTheme(), activePalette());
     setupReturn = false;
+    clearSetupDraft();
     setPhase("studio");
     installDocument(next, false);
     toggleDrawer(false);

@@ -141,6 +141,7 @@ const I18N_EN = {
         intro: "In short"
     },
     ph: {
+        letterDate: "Date",
         name: "Your name",
         role: "Your role",
         text: "Text",
@@ -208,7 +209,7 @@ const I18N_EN = {
         workTitle: "Experience",
         workHint: "Role, period and organisation. Bullets are optional, one on each line.",
         studyTitle: "Education",
-        studyHint: "The same shape as experience.",
+        studyHint: "Study, period and school. Bullets are optional, one on each line.",
         letterheadTitle: "Who is the letter to?",
         letterheadHint: "Date, recipient and subject. Only what you want to include.",
         bodyTitle: "The letter itself",
@@ -222,12 +223,10 @@ const I18N_EN = {
         another: "Add another",
         next: "Next",
         back: "Back",
-        skip: "Skip",
         leaveEmpty: "Leave empty",
         done: "Done",
         close: "Close the guide",
         step: "Step {n} of {m}",
-        added: "{n} added",
         toColours: "Choose colours",
         pasteTitle: "Paste your text",
         pasteHint: "Paste a block of text. Make blocks sorts it in any browser. Chrome's model is optional and stays on this computer.",
@@ -238,6 +237,8 @@ const I18N_EN = {
         modelReady: "The model placed the blocks.",
         points: "Bullets, one on each line",
         jobTitle: "Role",
+        study: "Study",
+        edit: "Edit",
         period: "Period",
         greeting: "Sign-off",
         copyModel: "Copy for another model"

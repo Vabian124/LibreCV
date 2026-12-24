@@ -21,7 +21,7 @@ function guidePlan() {
     ];
     if (letter) {
         steps.push(
-            { id: "letterhead", title: "guide.letterheadTitle", hint: "guide.letterheadHint", inputs: [["date", "ph.date"], ["subject", "ph.subject"]], area: ["to", "ph.to"] },
+            { id: "letterhead", title: "guide.letterheadTitle", hint: "guide.letterheadHint", inputs: [["date", "ph.letterDate"], ["subject", "ph.subject"]], area: ["to", "ph.to"] },
             { id: "intro", title: "guide.introTitle", hint: "guide.introHint", area: ["intro", "doc.intro"] },
             { id: "body", title: "guide.bodyTitle", hint: "guide.bodyHint", area: ["body", "guide.bodyTitle"] },
             { id: "close", title: "guide.closeTitle", hint: "guide.closeHint", inputs: [["closing", "guide.greeting"], ["sign", "ph.name"]] }
@@ -31,7 +31,7 @@ function guidePlan() {
     steps.push(
         { id: "intro", title: "guide.introTitle", hint: "guide.introHint", area: ["intro", "doc.intro"] },
         { id: "job", title: "guide.workTitle", hint: "guide.workHint", repeat: "jobs", inputs: [["title", "guide.jobTitle"], ["date", "guide.period"], ["org", "ph.org"]], area: ["points", "guide.points"] },
-        { id: "study", title: "guide.studyTitle", hint: "guide.studyHint", repeat: "studies", inputs: [["title", "guide.jobTitle"], ["date", "guide.period"], ["org", "ph.org"]], area: ["points", "guide.points"] },
+        { id: "study", title: "guide.studyTitle", hint: "guide.studyHint", repeat: "studies", inputs: [["title", "guide.study"], ["date", "guide.period"], ["org", "ph.org"]], area: ["points", "guide.points"] },
         { id: "skills", title: "guide.skillsTitle", hint: "guide.skillsHint", area: ["skills", "guide.points"] },
         { id: "strength", title: "guide.strengthTitle", hint: "guide.strengthHint", repeat: "strengths", inputs: [["title", "ph.title"], ["body", "ph.text"]] },
         { id: "project", title: "guide.projectTitle", hint: "guide.projectHint", repeat: "projects", inputs: [["title", "ph.title"], ["body", "ph.text"]] }
@@ -47,26 +47,102 @@ function readGuideInputs() {
     return values;
 }
 
-function storeGuideStep() {
-    if (setupState.source !== "guided" || !setupState.answers) return;
-    const step = guidePlan()[setupState.guideIndex || 0];
-    if (!step || step.repeat) return;
-    const values = readGuideInputs();
-    Object.keys(values).forEach(function (key) { setupState.answers[key] = values[key]; });
+/* A phone drops background tabs, so half-finished answers are kept until the
+   document is made. */
+function saveSetupDraft() {
+    try {
+        localStorage.setItem(STORAGE_SETUP, JSON.stringify({
+            answers: setupState.answers,
+            paste: document.getElementById("setup-paste").value,
+            model: document.getElementById("setup-model-text").value
+        }));
+    } catch (error) { /* private mode */ }
 }
 
+function clearSetupDraft() {
+    try { localStorage.removeItem(STORAGE_SETUP); } catch (error) { /* private mode */ }
+}
+
+function restoreSetupDraft() {
+    let draft = null;
+    try { draft = JSON.parse(localStorage.getItem(STORAGE_SETUP) || "null"); } catch (error) { draft = null; }
+    if (!draft) return;
+    if (draft.answers && typeof draft.answers === "object") setupState.answers = Object.assign(blankGuide(), draft.answers);
+    document.getElementById("setup-paste").value = String(draft.paste || "");
+    document.getElementById("setup-model-text").value = String(draft.model || "");
+}
+
+function guideHasText(values) {
+    return Object.keys(values).some(function (key) { return String(values[key] || "").trim(); });
+}
+
+function storeGuideStep() {
+    if (setupState.source !== "guided" || setupState.step !== 2 || !setupState.answers) return;
+    const step = guidePlan()[setupState.guideIndex || 0];
+    if (!step) return;
+    const values = readGuideInputs();
+    const answers = setupState.answers;
+    if (step.repeat) {
+        const slot = answers.draft && answers.draft.step === step.id ? answers.draft.slot : null;
+        answers.draft = guideHasText(values) ? { step: step.id, values: values, slot: slot } : null;
+    } else Object.keys(values).forEach(function (key) { answers[key] = values[key]; });
+    saveSetupDraft();
+}
+
+/* Puts the open form in the list, on its old place when it came from there. */
 function commitRepeat(step) {
     const values = readGuideInputs();
-    const draft = {
+    const answers = setupState.answers;
+    const list = answers[step.repeat];
+    const slot = answers.draft && answers.draft.step === step.id ? answers.draft.slot : null;
+    answers.draft = null;
+    if (!guideHasText(values)) return;
+    list.splice(typeof slot === "number" ? slot : list.length, 0, {
         title: values.title || "",
         body: values.body || "",
         date: values.date || "",
         org: values.org || "",
         points: values.points || ""
-    };
-    if (!Object.keys(draft).some(function (key) { return String(draft[key]).trim(); })) return;
-    setupState.answers[step.repeat].push(draft);
+    });
+    document.querySelectorAll("#setup-guide [data-guide-key]").forEach(function (input) { input.value = ""; });
+    saveSetupDraft();
 }
+
+function leaveGuideStep() {
+    if (setupState.source !== "guided" || setupState.step !== 2 || !setupState.answers) return;
+    const step = guidePlan()[setupState.guideIndex || 0];
+    if (step && step.repeat) commitRepeat(step);
+    else storeGuideStep();
+}
+
+function guideEntries(step) {
+    const list = setupState.answers[step.repeat];
+    return h("div", { class: "guide-entries" }, list.map(function (item) {
+        const label = [item.title, item.org || item.date || item.body].filter(Boolean).join(" \u00b7 ") || item.points;
+        const row = h("button", { type: "button", class: "guide-entry" }, [
+            h("span", { text: label }),
+            h("span", { class: "guide-entry-edit", text: t("guide.edit") })
+        ]);
+        row.addEventListener("click", function () {
+            commitRepeat(step);
+            const slot = list.indexOf(item);
+            list.splice(slot, 1);
+            setupState.answers.draft = { step: step.id, values: item, slot: slot };
+            saveSetupDraft();
+            renderGuide();
+        });
+        return row;
+    }));
+}
+
+/* The keyboard and the suggestions a phone offers for a field. */
+const GUIDE_FIELDS = {
+    name: { autocomplete: "name", autocapitalize: "words" },
+    role: { autocomplete: "organization-title" },
+    city: { autocomplete: "address-level2", autocapitalize: "words" },
+    phone: { autocomplete: "tel", inputmode: "tel" },
+    email: { autocomplete: "email", inputmode: "email", autocapitalize: "none", autocorrect: "off" }
+};
 
 function guideControl(key, labelKey, value, multiline) {
     const input = document.createElement(multiline ? "textarea" : "input");
@@ -80,6 +156,8 @@ function guideControl(key, labelKey, value, multiline) {
     input.spellcheck = key !== "phone" && key !== "email" && key !== "born" && key !== "date";
     input.setAttribute("spellcheck", input.spellcheck ? "true" : "false");
     input.autocomplete = "off";
+    const hints = GUIDE_FIELDS[key] || {};
+    Object.keys(hints).forEach(function (name) { input.setAttribute(name, hints[name]); });
     input.enterKeyHint = multiline ? "enter" : "next";
     return h("label", { class: "field" }, [h("span", { text: t(labelKey) }), input]);
 }
@@ -93,38 +171,28 @@ function renderGuide() {
     setupState.guideIndex = index;
     const step = steps[index];
     const answers = setupState.answers;
+    const draft = step.repeat && answers.draft && answers.draft.step === step.id ? answers.draft.values : {};
     host.replaceChildren(
         h("p", { class: "kicker", text: t("guide.step").replace("{n}", String(index + 1)).replace("{m}", String(steps.length)) }),
         h("h2", { text: t(step.title) }),
         h("p", { class: "setup-lead", text: t(step.hint) })
     );
     (step.inputs || []).forEach(function (pair) {
-        host.appendChild(guideControl(pair[0], pair[1], step.repeat ? "" : answers[pair[0]], false));
+        host.appendChild(guideControl(pair[0], pair[1], step.repeat ? draft[pair[0]] : answers[pair[0]], false));
     });
-    if (step.area) host.appendChild(guideControl(step.area[0], step.area[1], step.repeat ? "" : answers[step.area[0]], true));
-    if (step.repeat) {
-        host.appendChild(h("p", { class: "note", text: t("guide.added").replace("{n}", String(answers[step.repeat].length)) }));
+    if (step.area) host.appendChild(guideControl(step.area[0], step.area[1], step.repeat ? draft[step.area[0]] : answers[step.area[0]], true));
+    if (step.repeat && answers[step.repeat].length) {
+        host.insertBefore(guideEntries(step), host.querySelector(".field"));
     }
     const skip = h("button", { type: "button", class: "btn", text: t("guide.leaveEmpty") });
     const another = h("button", { type: "button", class: "btn", text: t("guide.another") });
     const next = h("button", { type: "button", class: "btn-primary", text: index === steps.length - 1 ? t("guide.toColours") : t("guide.next") });
-    if (!step.repeat) another.hidden = true;
-    function refreshSkip() {
-        const values = readGuideInputs();
-        const typed = Object.keys(values).some(function (key) { return String(values[key] || "").trim(); });
-        skip.textContent = typed ? t("guide.skip") : t("guide.leaveEmpty");
+    function refreshButtons() {
+        const typed = guideHasText(readGuideInputs());
+        skip.hidden = typed;
+        another.hidden = !typed || !step.repeat;
     }
-    skip.addEventListener("click", function () {
-        if (index >= steps.length - 1) {
-            if (step.repeat) commitRepeat(step);
-            else storeGuideStep();
-            showSetupStep(3);
-            syncRoute("push");
-            focusPaletteCard();
-            return;
-        }
-        moveGuide(1);
-    });
+    skip.addEventListener("click", pressGuidePrimary);
     another.addEventListener("click", function () {
         commitRepeat(step);
         renderGuide();
@@ -132,9 +200,12 @@ function renderGuide() {
     next.addEventListener("click", pressGuidePrimary);
     host.appendChild(h("div", { class: "guide-actions" }, [skip, another, next]));
     host.querySelectorAll("input, textarea").forEach(function (input) {
-        input.addEventListener("input", refreshSkip);
+        input.addEventListener("input", function () {
+            storeGuideStep();
+            refreshButtons();
+        });
     });
-    refreshSkip();
+    refreshButtons();
     const first = host.querySelector("input, textarea");
     if (first) {
         first.focus();
